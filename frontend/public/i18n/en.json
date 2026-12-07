@@ -12,7 +12,9 @@
     "menu": "Menu",
     "darkMode": "Dark mode",
     "language": "Language",
-    "unread": "{{n}} unread"
+    "unread": "{{n}} unread",
+    "home": "Home",
+    "analytics": "Analytics"
   },
   "auth": {
     "loginTitle": "Log in to NutriScan",
@@ -55,7 +57,13 @@
     "mealsCount": "{{n}} of 4 meals",
     "manual": "chosen manually",
     "addMealType": "Add {{type}}",
-    "ringLabel": "{{eaten}} of {{goal}} kcal eaten"
+    "ringLabel": "{{eaten}} of {{goal}} kcal eaten",
+    "calories": "Calories",
+    "onTrack": "You're on track",
+    "overGoal": "Over your goal",
+    "promoTitle": "Track food with AI",
+    "promoText": "Take a photo of your plate: our model recognizes the dish and counts the calories.",
+    "seeAnalytics": "See analytics"
   },
   "nutrients": {
     "protein": "Protein",
@@ -97,7 +105,11 @@
     "cameraDenied": "Camera access was denied. Allow it in the browser settings, or upload a photo instead.",
     "cameraNotFound": "No camera found on this device. Upload a photo instead.",
     "cameraUnsupported": "The camera is not available here (it needs HTTPS or localhost). Upload a photo instead.",
-    "cameraFailed": "Could not start the camera. Upload a photo instead."
+    "cameraFailed": "Could not start the camera. Upload a photo instead.",
+    "analyzing": "Analyzing your meal…",
+    "p": "P",
+    "c": "C",
+    "f": "F"
   },
   "common": {
     "save": "Save",
@@ -113,7 +125,9 @@
     "cancel": "Cancel"
   },
   "dishes": {
-    "allCategories": "All categories"
+    "allCategories": "All categories",
+    "count": "{{n}} dishes",
+    "logDish": "Add {{name}} to my meals"
   },
   "search": {
     "myMeals": "My meals",
@@ -148,7 +162,15 @@
     "chooseNutritionist": "Choose a nutritionist",
     "change": "Change",
     "choose": "Choose",
-    "searchNutritionist": "Search nutritionists"
+    "searchNutritionist": "Search nutritionists",
+    "personalInfo": "Personal info",
+    "notChosen": "Not chosen",
+    "weight": "Weight",
+    "height": "Height",
+    "age": "Age",
+    "kg": "kg",
+    "cm": "cm",
+    "years": "y"
   },
   "goal": {
     "lose": "Lose weight",
@@ -174,5 +196,17 @@
     "recList": "Recommendations for this client",
     "read": "read",
     "unread": "not read yet"
+  },
+  "analytics": {
+    "title": "Analytics",
+    "period": "Period",
+    "week": "Week",
+    "month": "Month",
+    "avgKcal": "Average per day",
+    "daysOnGoal": "{{n}} of {{total}} days within goal",
+    "noData": "No meals in this period yet",
+    "macros": "Macros",
+    "macrosHint": "Share of calories from protein, carbs and fat",
+    "kcalPerDay": "kcal / day"
   }
 }

@@ -1,5 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import {
@@ -9,6 +10,7 @@ import {
   Dish,
   DishCategory,
   GlobalSearchResult,
+  HealthProfile,
   Meal,
   MealType,
   NutritionGoal,
@@ -32,6 +34,27 @@ export class ApiService {
     let params = new HttpParams().set('search', search);
     if (category) params = params.set('category', category);
     return this.http.get<Paginated<Dish>>(`${this.api}/dishes/`, { params });
+  }
+  /**
+   * ALL matching dishes, not only the first page: the API returns 20 per page, so we read page 1,
+   * then ask for the remaining pages at the same time and glue the results together.
+   */
+  allDishes(search = '', category?: number): Observable<Dish[]> {
+    let params = new HttpParams().set('search', search);
+    if (category) params = params.set('category', category);
+    const page = (n: number) =>
+      this.http.get<Paginated<Dish>>(`${this.api}/dishes/`, { params: params.set('page', n) });
+    return page(1).pipe(
+      switchMap((first) => {
+        const pages = Math.ceil(first.count / (first.results.length || 1));
+        if (!first.next || pages <= 1) return of(first.results);
+        const rest = Array.from({ length: pages - 1 }, (_, i) => page(i + 2));
+        return forkJoin(rest).pipe(map((more) => first.results.concat(...more.map((p) => p.results))));
+      }),
+    );
+  }
+  dish(id: number) {
+    return this.http.get<Dish>(`${this.api}/dishes/${id}/`);
   }
 
   // Meals
@@ -77,6 +100,11 @@ export class ApiService {
   }
   updateGoal(data: Partial<NutritionGoal>) {
     return this.http.patch<NutritionGoal>(`${this.api}/goal/`, data);
+  }
+
+  /** Health profile (height, birth date...). null if not filled in yet (404) or the endpoint is missing. */
+  healthProfile(): Observable<HealthProfile | null> {
+    return this.http.get<HealthProfile>(`${this.api}/profile/health/`).pipe(catchError(() => of(null)));
   }
 
   // AI food recognition

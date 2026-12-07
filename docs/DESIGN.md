@@ -16,6 +16,10 @@ Rebuild the same look in Angular with the CSS variables below. Do not copy the r
 
 Live mockup (Alikhan's link): https://claude.ai/artifact/NQgSQPkzmydp8rdXdLrh2q
 
+> **Design v2 (Mon 7 Dec):** the app moved towards two light nutrition-app reference boards,
+> keeping our colours, fonts and logo. What changed is in the section
+> [Design v2](#design-v2-what-changed) at the end; where it disagrees with older text above, v2 wins.
+
 ## Mood
 
 Calm, clean, a little warm. Lots of air, rounded cards, no borders where a soft background is
@@ -42,6 +46,7 @@ Theme is chosen with `<html data-theme="light|dark">`.
 | `--warm` | `#C2410C` | `#E07A3F` | streak, over-goal bars, unread badge |
 | `--warn-bg` / `--warn-text` | `#FDEBDD` / `#8A3510` | `#3A2212` / `#F8C9A2` | allergy warnings |
 | `--water` | `#2F8FC4` | `#6CC4F0` | water glasses |
+| `--shadow-soft` | light grey-green shadow | darker shadow | every `.card` (v2) |
 
 Fixed colours (same in both themes): saffron `#F4C77B` (hero button, protein, scanner corners),
 mint `#8FD9B0` (carbs), rose `#E9A6C3` (fat). Hero text `#F1F7F2`, hero secondary `#A7D9B9`.
@@ -54,10 +59,10 @@ mint `#8FD9B0` (carbs), rose `#E9A6C3` (fat). Hero text `#F1F7F2`, hero secondar
 
 ## Shapes and spacing
 
-- Radius: hero 28 px, cards 22 px, inner tiles 16 px, buttons 12–14 px, chips 999 px.
-- Card padding 18–22 px; gap between cards 18 px.
+- Radius: hero 28 px, cards **24 px**, photos 18 px, inner tiles 16 px, buttons 12–14 px, chips 999 px.
+- Card padding 22–24 px; gap between cards 20 px.
 - Touch targets at least 44 px high.
-- Cards have **no border** in the new look (background contrast is enough).
+- Cards have **no border**: white card + soft shadow (`--shadow-soft`) on the sage background.
 
 ## Components
 
@@ -89,3 +94,67 @@ over 7 s, scan line moves while waiting for the AI. Wrap all of it in
 - Every visible string through ngx-translate (en, ru, kk). Units "kcal"/"g" translated.
 - Keep contrast at least 4.5:1 for text. Use the variables, never raw hex in components.
 - Icons: simple inline stroke SVGs (no emoji, no icon font needed).
+
+## Design v2: what changed
+
+Goal: lighter and more photographic. Same colours, fonts, logo and behaviour.
+
+**Global (`styles.scss`)**
+- `.card`: radius 24 px, `box-shadow: var(--shadow-soft)`, a bit more padding; search fields float
+  with the same shadow.
+- New shared classes:
+  - `.photo` + `.tint-N`: the dish image, or the tinted first letter when there is none. Size it from the page.
+  - `.arrow-btn`: round arrow in a card corner.
+  - `.stat-tile`: big number with a caption.
+  - `.list-row` + `.list-icon`: settings rows (`.danger-row` for Log out).
+  - `.section-head`: title above a row of cards.
+  - `.chip-row`: filter chips that wrap. `.chip.clip`: a chip that is cut with "…" inside its card.
+  - `.float-chip` + `.pulse`: a white chip over a photo.
+  - `.pcf`: the "P 12 · C 40 · F 9 g" line.
+  - `.btn.pill`.
+- Chart helpers live in `shared/chart.ts`: theme colours (`css()`, `withAlpha()`), the dashed goal-line
+  plugin, weekday labels.
+
+**Navigation**
+- Desktop: side menu as before, with **Analytics** added.
+- Under 900 px, regular users get a **bottom tab bar**: Home, Analytics, a round raised "+" (Add meal),
+  Dishes, Profile. It replaces the top bar and menu. An orange dot on Profile means unread
+  recommendations. History, Recommendations and Search are rows in the Profile list on phones.
+- Nutritionists keep the top bar + menu panel on phones.
+
+**Dashboard**
+- Greeting + date on the sage background, saffron "Snap a meal" pill.
+- The dark hero is replaced by a **white calorie card**: ring (track `--soft`, three macro arcs) with
+  kcal in the middle and the macros list with bars on the right.
+- Side column: a small **status card**, "You're on track" (green check) or "Over your goal"
+  (warm), and the **"Track food with AI"** promo card (`--coach` background, links to Add meal).
+- **Today's meals**: a horizontal row of cards with the dish photo (`Dish.image`, tinted letter
+  as fallback), meal type, time, portion / AI %, kcal, P/C/F. Ends with a dashed "+ Add dinner" slot.
+- The weekly bar chart stays, with a link to Analytics.
+
+**Analytics** (`/analytics`, regular users)
+- Week / Month segmented control (`GET /api/meals/weekly/?days=7|30`).
+- Average kcal per day (counts only days with meals), "n of m days within goal".
+- Smooth line chart (`tension 0.4`) with a soft green gradient fill and the dashed goal line.
+- Macros donut: share of calories from protein / carbs / fat, from `GET /api/meals/summary/?date=`
+  for each day with meals. Our own legend shows g/day and %.
+
+**Profile**
+- Header card: avatar, name, role, **three stat tiles**: weight, height and age when known
+  (`GET /api/profile/health/`, or `NutritionGoal.weight_kg`), otherwise the daily kcal goal and
+  protein goal.
+- A settings list: Personal info, My goal and My nutritionist open their form inside the list.
+  Language (EN/RU/KZ) and Dark mode work right in their row. Log out is the last row.
+
+**Dishes**
+- Recipe-style cards: photo on top, category chip (cut with "…", never sticks out), name,
+  kcal / 100 g, P/C/F, arrow button → Add meal with that dish chosen (`/add-meal?dish=ID`).
+- Category filter as chips. Search is debounced. **All** matching dishes are loaded, not only the
+  first page of 20 (`ApiService.allDishes`).
+
+**Add meal**
+- While recognizing: an "Analyzing your meal…" chip over the photo (plus the scan line).
+- The best result (≥ 60 %) appears as a white card that **overlaps the bottom of the photo**:
+  thumb, name, %, kcal and P/C/F for the default portion. Top-3 suggestions stay below.
+- "Choose manually" searches the server as you type and lists all matches, with dish photos.
+

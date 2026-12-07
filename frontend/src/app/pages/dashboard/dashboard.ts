@@ -3,7 +3,7 @@ import { Component, ElementRef, OnDestroy, OnInit, computed, effect, inject, sig
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { Chart, Plugin, registerables } from 'chart.js';
+import { Chart } from 'chart.js';
 
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -11,9 +11,8 @@ import { LanguageService } from '../../core/language.service';
 import { DayCalories, DaySummary, Meal, MealType } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
 import { initial, localToday, tintClass } from '../../core/ui';
+import { CHART_FONT, WEEKDAY_KEYS, css, goalLinePlugin, parseDay } from '../../shared/chart';
 import { NUMBER_LOCALES, NumPipe } from '../../shared/num.pipe';
-
-Chart.register(...registerables); // enable all Chart.js chart types (bar, line, ...)
 
 const GOAL_DATASET = 2; // index of the "Daily goal" dataset in the chart
 
@@ -26,193 +25,194 @@ const MEAL_ORDER: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 // Intl locale for each UI language (Angular itself only has the English locale registered)
 const DATE_LOCALES = { en: 'en-GB', ru: 'ru-RU', kk: 'kk-KZ' };
 
-/** Reads a CSS variable of the current theme (styles.scss), e.g. css('--accent'). */
-function css(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-/**
- * Small Chart.js plugin: draws the daily goal as a dashed horizontal line across the WHOLE chart
- * area (left edge to right edge). A normal line dataset would start and end in the middle of
- * the first and last bars.
- */
-function goalLinePlugin(goal: number, datasetIndex: number, color: string): Plugin<'bar'> {
-  return {
-    id: 'goalLine',
-    afterDatasetsDraw(chart) {
-      if (!chart.isDatasetVisible(datasetIndex)) return; // hidden via the legend
-      const { ctx, chartArea } = chart;
-      const y = chart.scales['y'].getPixelForValue(goal);
-      ctx.save();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.moveTo(chartArea.left, y);
-      ctx.lineTo(chartArea.right, y);
-      ctx.stroke();
-      ctx.restore();
-    },
-  };
-}
-
-// Translation keys for day names; index = Date.getDay() (0 = Sunday)
-const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((d) => `dashboard.weekdays.${d}`);
-
-/** One meal type in the "Today's plate" timeline. */
-interface PlateRow {
-  type: MealType;
-  meals: Meal[];
-  time: string | null; // eaten_at of the first meal, null = nothing eaten yet
-  kcal: number;
-}
-
 @Component({
   selector: 'app-dashboard',
   imports: [RouterLink, TranslatePipe, DatePipe, NumPipe],
   template: `
-    <!-- Hero: greeting, kcal left, calorie ring with macro arcs, macro bars -->
-    <section class="hero rise hero-grid" [attr.aria-label]="'dashboard.today' | translate">
-      <svg class="ornament sway" width="300" height="210" viewBox="0 0 100 70" aria-hidden="true">
-        <path d="M50 66C50 40 34 22 20 30 8 37 12 54 25 52c9-2 8-13 1-12M50 66C50 40 66 22 80 30c12 7 8 24-5 22-9-2-8-13-1-12M50 66V40"
-              fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
-      </svg>
-
-      <div class="hero-text">
-        <div class="hero-muted small">{{ dateLabel() }}</div>
+    <!-- Greeting + the main action -->
+    <div class="page-head rise">
+      <div class="head-text">
+        <span class="muted">{{ dateLabel() }}</span>
         <h1>{{ greetingKey() | translate: { name: name() } }}</h1>
-        @if (summary(); as s) {
-          <p class="hero-soft">
-            @if (left() >= 0) { {{ 'dashboard.kcalLeft' | translate: { n: (left() | num) } }} }
-            @else { {{ 'dashboard.kcalOver' | translate: { n: (-left() | num) } }} }
-          </p>
-        }
-        <div class="row">
-          <a class="btn saffron" routerLink="/add-meal">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
-            {{ 'dashboard.snapMeal' | translate }}
-          </a>
-        </div>
       </div>
+      <a class="btn saffron pill" routerLink="/add-meal">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+        {{ 'dashboard.snapMeal' | translate }}
+      </a>
+    </div>
 
-      @if (summary(); as s) {
-        <div class="ring">
-          <svg width="200" height="200" viewBox="0 0 200 200" role="img"
-               [attr.aria-label]="'dashboard.ringLabel' | translate: { eaten: (s.totals.calories | num), goal: (s.goal.daily_calories | num) }">
-            <circle cx="100" cy="100" [attr.r]="ringR" class="ring-track" />
-            @for (a of arcs(); track a.color) {
-              <circle cx="100" cy="100" [attr.r]="ringR" fill="none" stroke-width="16" [style.stroke]="a.color"
-                      [attr.stroke-dasharray]="a.dash" [attr.stroke-dashoffset]="a.offset" transform="rotate(-90 100 100)" />
-            }
-            <circle cx="100" cy="100" r="62" class="ring-inner" />
-          </svg>
-          <div class="ring-center">
-            <span class="num ring-num">{{ s.totals.calories | num }}</span>
-            <span class="hero-muted small">{{ 'dashboard.ofGoal' | translate: { goal: (s.goal.daily_calories | num) } }}</span>
-          </div>
-        </div>
-
-        <div class="macros">
-          @for (m of macros(); track m.key) {
-            <div>
-              <div class="macro-head">
-                <span class="macro-name"><span class="swatch" [style.background]="m.color"></span>{{ m.key | translate }}</span>
-                <span class="hero-soft">{{ m.value | num }} / {{ m.goal | num }} {{ 'common.g' | translate }}</span>
-              </div>
-              <div class="macro-bar"><div [style.width.%]="m.pct" [style.background]="m.color"></div></div>
-            </div>
-          }
-        </div>
-      } @else {
-        <p class="hero-muted">{{ 'common.loading' | translate }}</p>
-      }
-    </section>
-
-    <div class="dash-row">
-      <!-- Today's plate: timeline breakfast -> lunch -> dinner -> snack -->
-      <section class="card plate rise">
+    <div class="top-row">
+      <!-- White calorie card: ring with kcal in the middle, macros on the right -->
+      <section class="card cal-card rise" [attr.aria-label]="'dashboard.calories' | translate">
         <div class="card-head">
-          <h2 class="title-lg">{{ 'dashboard.todaysPlate' | translate }}</h2>
-          <span class="muted">{{ 'dashboard.mealsCount' | translate: { n: filledCount() } }}</span>
+          <h2>{{ 'dashboard.calories' | translate }}</h2>
+          <span class="chip accent">{{ 'dashboard.today' | translate }}</span>
         </div>
-        @for (row of plate(); track row.type) {
-          <div class="tl-row">
-            <div class="tl-time">{{ row.time ? (row.time | date: 'HH:mm') : '' }}</div>
-            <div class="tl-line"><span class="tl-dot" [class.empty]="!row.meals.length"></span><span class="tl-rail"></span></div>
-            <div class="tl-body">
-              <div class="row between">
-                <strong>{{ 'mealType.' + row.type | translate }}</strong>
-                @if (row.meals.length) { <span class="muted">{{ row.kcal | num }} {{ 'common.kcal' | translate }}</span> }
+        @if (summary(); as s) {
+          <div class="cal-body">
+            <div class="ring">
+              <svg width="200" height="200" viewBox="0 0 200 200" role="img"
+                   [attr.aria-label]="'dashboard.ringLabel' | translate: { eaten: (s.totals.calories | num), goal: (s.goal.daily_calories | num) }">
+                <circle cx="100" cy="100" [attr.r]="ringR" class="ring-track" />
+                @for (a of arcs(); track a.color) {
+                  <circle cx="100" cy="100" [attr.r]="ringR" fill="none" stroke-width="16" [style.stroke]="a.color"
+                          [attr.stroke-dasharray]="a.dash" [attr.stroke-dashoffset]="a.offset" transform="rotate(-90 100 100)" />
+                }
+              </svg>
+              <div class="ring-center">
+                <span class="num ring-num">{{ s.totals.calories | num }}</span>
+                <span class="muted small">{{ 'dashboard.ofGoal' | translate: { goal: (s.goal.daily_calories | num) } }}</span>
               </div>
-              @for (m of row.meals; track m.id) {
-                <div class="tile lift">
-                  @if (m.dish_detail.image) {
-                    <img class="dish-initial" [src]="m.dish_detail.image" alt="" />
-                  } @else {
-                    <span class="dish-initial" [class]="tint(m.dish_detail.id)">{{ initial(lang.localName(m.dish_detail)) }}</span>
-                  }
-                  <div class="grow">
-                    <div class="tile-title">{{ lang.localName(m.dish_detail) }}</div>
-                    <div class="muted small">
-                      {{ m.portion_grams | num }} {{ 'common.g' | translate }} ·
-                      @if (m.ai_confidence != null) { {{ 'history.ai' | translate }} {{ m.ai_confidence * 100 | num }}% }
-                      @else { {{ 'dashboard.manual' | translate }} }
-                    </div>
-                  </div>
-                  <strong class="nowrap">{{ m.calories | num }} {{ 'common.kcal' | translate }}</strong>
-                </div>
-              } @empty {
-                <a class="add-slot" routerLink="/add-meal">+ {{ 'dashboard.addMealType' | translate: { type: ('mealType.' + row.type | translate) } }}</a>
-              }
             </div>
+
+            <ul class="macros">
+              @for (m of macros(); track m.key) {
+                <li>
+                  <div class="macro-head">
+                    <span class="macro-name"><span class="swatch" [style.background]="m.color"></span>{{ m.key | translate }}</span>
+                    <span class="muted">{{ m.value | num }} / {{ m.goal | num }} {{ 'common.g' | translate }}</span>
+                  </div>
+                  <div class="macro-bar"><div [style.width.%]="m.pct" [style.background]="m.color"></div></div>
+                </li>
+              }
+            </ul>
           </div>
+        } @else {
+          <p class="muted">{{ 'common.loading' | translate }}</p>
         }
       </section>
 
-      <!-- Weekly chart: bars = calories per day, dashed line = daily goal -->
-      <section class="card week rise">
-        <h2>{{ 'dashboard.week' | translate }}</h2>
-        <div class="chart-box">
-          <canvas #weekChart></canvas>
-        </div>
-      </section>
+      <div class="side-col">
+        <!-- Small status card: on track / over the goal -->
+        @if (summary()) {
+          <section class="card status rise" [class.over]="left() < 0" role="status">
+            <span class="status-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                @if (left() >= 0) { <path d="M5 12.5l4.5 4.5L19 7.5" /> } @else { <path d="M12 5v9M12 18.5v.5" /> }
+              </svg>
+            </span>
+            <div>
+              <h3>{{ (left() >= 0 ? 'dashboard.onTrack' : 'dashboard.overGoal') | translate }}</h3>
+              <p class="muted">
+                @if (left() >= 0) { {{ 'dashboard.kcalLeft' | translate: { n: (left() | num) } }} }
+                @else { {{ 'dashboard.kcalOver' | translate: { n: (-left() | num) } }} }
+              </p>
+            </div>
+          </section>
+        }
+
+        <!-- Promo card: the AI feature, links to Add meal -->
+        <a class="card promo lift rise" routerLink="/add-meal">
+          <div class="promo-text">
+            <h3>{{ 'dashboard.promoTitle' | translate }}</h3>
+            <p>{{ 'dashboard.promoText' | translate }}</p>
+          </div>
+          <span class="promo-icon" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" /><circle cx="12" cy="12" r="3.5" /></svg>
+          </span>
+          <span class="arrow-btn promo-arrow" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </span>
+        </a>
+      </div>
     </div>
+
+    <!-- Today's meals: horizontal cards with the dish photo -->
+    <div class="section-head">
+      <h2>{{ 'dashboard.todayMeals' | translate }}</h2>
+      <span class="muted">{{ 'dashboard.mealsCount' | translate: { n: filledCount() } }}</span>
+    </div>
+    <div class="meal-strip" role="list">
+      @for (m of todayMeals(); track m.id) {
+        <article class="card meal-card lift" role="listitem">
+          <div class="photo meal-photo" [class]="tint(m.dish_detail.id)">
+            @if (m.dish_detail.image) { <img [src]="m.dish_detail.image" alt="" loading="lazy" /> }
+            @else { {{ initial(lang.localName(m.dish_detail)) }} }
+          </div>
+          <div class="meal-body">
+            <div class="row between meal-meta">
+              <span class="chip accent">{{ 'mealType.' + m.meal_type | translate }}</span>
+              <span class="muted small">{{ m.eaten_at | date: 'HH:mm' }}</span>
+            </div>
+            <h3 class="meal-name" [title]="lang.localName(m.dish_detail)">{{ lang.localName(m.dish_detail) }}</h3>
+            <div class="muted small">
+              {{ m.portion_grams | num }} {{ 'common.g' | translate }} ·
+              @if (m.ai_confidence != null) { {{ 'history.ai' | translate }} {{ m.ai_confidence * 100 | num }}% }
+              @else { {{ 'dashboard.manual' | translate }} }
+            </div>
+            <div class="num meal-kcal">{{ m.calories | num }} <span class="muted small">{{ 'common.kcal' | translate }}</span></div>
+            <div class="pcf small">
+              <span><i style="background: var(--saffron)"></i>{{ 'addMeal.p' | translate }} {{ m.protein | num }}</span>
+              <span><i style="background: var(--mint)"></i>{{ 'addMeal.c' | translate }} {{ m.carbs | num }}</span>
+              <span><i style="background: var(--rose)"></i>{{ 'addMeal.f' | translate }} {{ m.fat | num }} {{ 'common.g' | translate }}</span>
+            </div>
+          </div>
+        </article>
+      }
+      <!-- Dashed slot: adds the next meal of the day that is still empty -->
+      <a class="add-slot" routerLink="/add-meal" role="listitem">
+        <span class="plus" aria-hidden="true">+</span>
+        @if (nextMealType(); as t) { {{ 'dashboard.addMealType' | translate: { type: ('mealType.' + t | translate) } }} }
+        @else { {{ 'nav.addMeal' | translate }} }
+      </a>
+    </div>
+
+    <!-- Weekly chart: bars = calories per day, dashed line = daily goal -->
+    <section class="card week rise">
+      <div class="card-head">
+        <h2>{{ 'dashboard.week' | translate }}</h2>
+        <a class="small" routerLink="/analytics">{{ 'dashboard.seeAnalytics' | translate }} →</a>
+      </div>
+      <div class="chart-box">
+        <canvas #weekChart></canvas>
+      </div>
+    </section>
   `,
   styles: `
-    .hero-grid { display: flex; flex-wrap: wrap; gap: 28px; align-items: center; }
-    .hero-text { flex: 1 1 280px; display: flex; flex-direction: column; gap: 12px; position: relative; }
-    .hero-text p { margin: 0; line-height: 1.5; max-width: 360px; }
-    .ornament { color: var(--hero-muted); }
-    .ring { position: relative; width: 200px; height: 200px; flex: none; }
-    .ring-track { fill: none; stroke: rgba(255, 255, 255, 0.1); stroke-width: 16; }
-    .ring-inner { fill: rgba(255, 255, 255, 0.06); }
+    .head-text { display: flex; flex-direction: column; align-items: flex-start !important; gap: 4px !important; }
+    .top-row { display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 8px; }
+    .top-row .card { margin: 0; }
+    .cal-card { flex: 3 1 440px; min-width: 0; }
+    .side-col { flex: 2 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+
+    .cal-body { display: flex; flex-wrap: wrap; align-items: center; gap: 28px; }
+    .ring { position: relative; width: 200px; height: 200px; flex: none; margin-inline: auto; }
+    .ring-track { fill: none; stroke: var(--soft); stroke-width: 16; }
     .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
-    .ring-num { font-size: 38px; line-height: 1; }
-    .macros { flex: 1 1 200px; display: flex; flex-direction: column; gap: 14px; position: relative; }
-    .macro-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+    .ring-num { font-size: 40px; line-height: 1; }
+    .macros { flex: 1 1 200px; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+    .macro-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; margin-bottom: 6px; }
     .macro-name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-    .swatch { width: 10px; height: 10px; border-radius: 3px; }
-    .macro-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-    .macro-bar > div { height: 100%; }
+    .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+    .macro-bar { height: 8px; border-radius: 4px; background: var(--soft); overflow: hidden; }
+    .macro-bar > div { height: 100%; border-radius: 4px; }
 
-    .dash-row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
-    .plate { flex: 3 1 420px; min-width: 0; margin: 0; }
-    .week { flex: 2 1 300px; min-width: 0; margin: 0; }
-    .title-lg { font-size: 22px; font-weight: 800; }
-    .chart-box { position: relative; height: 260px; }
+    .status { display: flex; gap: 14px; align-items: center; }
+    .status p { margin: 2px 0 0; }
+    .status-icon { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--sel); color: var(--accent); }
+    .status.over .status-icon { background: var(--warn-bg); color: var(--warm-text); }
 
-    .tl-row { display: flex; gap: 14px; }
-    .tl-time { width: 44px; flex: none; padding-top: 12px; font-size: 12px; font-weight: 600; color: var(--muted); }
-    .tl-line { display: flex; flex-direction: column; align-items: center; flex: none; }
-    .tl-dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 14px; background: var(--accent); }
-    .tl-dot.empty { background: var(--card); border: 2px solid var(--border); }
-    .tl-rail { flex: 1; width: 2px; background: var(--soft); }
-    .tl-row:last-child .tl-rail { background: transparent; }
-    .tl-body { flex: 1; min-width: 0; padding: 8px 0 16px; display: flex; flex-direction: column; gap: 8px; }
-    .tile + .tile { margin-top: 0; }
-    .nowrap { white-space: nowrap; }
-    .add-slot { display: flex; align-items: center; justify-content: center; min-height: 52px; border: 2px dashed var(--border); border-radius: 16px; color: var(--muted); text-decoration: none; font-weight: 600; }
+    .promo { position: relative; flex: 1; display: flex; gap: 14px; align-items: flex-start; background: var(--coach); color: var(--text); text-decoration: none; min-height: 150px; }
+    .promo:hover { color: var(--text); }
+    .promo-text { flex: 1; min-width: 0; padding-bottom: 36px; }
+    .promo-text h3 { font-size: 18px; font-weight: 800; }
+    .promo-text p { margin: 6px 0 0; color: var(--muted); }
+    .promo-icon { width: 60px; height: 60px; flex: none; border-radius: 18px; display: grid; place-items: center; background: var(--card); color: var(--accent); }
+    .promo-arrow { position: absolute; left: 24px; bottom: 20px; background: var(--accent); color: var(--on-accent); }
+
+    .meal-strip { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; padding: 4px 4px 22px; margin: 0 -4px 4px; }
+    .meal-card { flex: 0 0 220px; margin: 0; padding: 10px 10px 14px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 10px; }
+    .meal-photo { aspect-ratio: 4 / 3; }
+    .meal-body { padding: 0 6px; display: flex; flex-direction: column; gap: 4px; }
+    .meal-meta { margin-bottom: 4px; flex-wrap: nowrap; }
+    .meal-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meal-kcal { font-size: 20px; margin-top: 4px; }
+    .add-slot { flex: 0 0 180px; min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px;
+      text-align: center; border: 2px dashed var(--border); border-radius: 24px; color: var(--muted); text-decoration: none; font-weight: 600; }
     .add-slot:hover { color: var(--accent); border-color: var(--accent); }
+    .plus { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--card); font-size: 24px; line-height: 1; }
+
+    .chart-box { position: relative; height: 260px; }
   `,
 })
 export class DashboardPage implements OnInit, OnDestroy {
@@ -297,16 +297,12 @@ export class DashboardPage implements OnInit, OnDestroy {
     ];
   });
 
-  /** Today's meals grouped by meal type, in the order of the day. */
-  readonly plate = computed<PlateRow[]>(() =>
-    MEAL_ORDER.map((type) => {
-      const meals = this.meals()
-        .filter((m) => m.meal_type === type)
-        .sort((a, b) => a.eaten_at.localeCompare(b.eaten_at));
-      return { type, meals, time: meals[0]?.eaten_at ?? null, kcal: meals.reduce((sum, m) => sum + m.calories, 0) };
-    }),
-  );
-  readonly filledCount = computed(() => this.plate().filter((r) => r.meals.length).length);
+  /** Today's meals in the order they were eaten (horizontal cards). */
+  readonly todayMeals = computed(() => [...this.meals()].sort((a, b) => a.eaten_at.localeCompare(b.eaten_at)));
+  /** How many of the 4 meal types already have something ("2 of 4 meals"). */
+  readonly filledCount = computed(() => MEAL_ORDER.filter((t) => this.meals().some((m) => m.meal_type === t)).length);
+  /** The first meal of the day that is still empty, for the "+ Add dinner" slot (null = all filled). */
+  readonly nextMealType = computed(() => MEAL_ORDER.find((t) => !this.meals().some((m) => m.meal_type === t)) ?? null);
 
   constructor() {
     // Redraw the chart with new labels when the user switches EN / RU / KZ
@@ -343,12 +339,11 @@ export class DashboardPage implements OnInit, OnDestroy {
       const warm = css('--warm');
       const muted = css('--muted');
       const grid = css('--soft');
-      const font = { family: 'Inter, system-ui, sans-serif', size: 12 };
+      const font = CHART_FONT;
 
       const labels = this.week.map((d) => {
-        const [y, m, day] = d.date.split('-').map(Number);
-        const weekday = new Date(y, m - 1, day).getDay(); // local date, no time-zone shift
-        return `${t[WEEKDAY_KEYS[weekday]]} ${day}`;
+        const day = parseDay(d.date); // local date, no time-zone shift
+        return `${t[WEEKDAY_KEYS[day.getDay()]]} ${day.getDate()}`;
       });
       // Two bar datasets so the legend explains both colors: each day has a value in only one of them
       const within = this.week.map((d) => (d.calories <= d.goal ? d.calories : null));
@@ -389,7 +384,7 @@ export class DashboardPage implements OnInit, OnDestroy {
             },
           },
         },
-        plugins: [goalLinePlugin(goal, GOAL_DATASET, muted)],
+        plugins: [goalLinePlugin<'bar'>(goal, GOAL_DATASET, muted)],
       });
     });
   }

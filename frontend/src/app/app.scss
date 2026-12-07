@@ -77,7 +77,7 @@ nav { display: flex; flex-direction: column; gap: 3px; }
   padding: 24px 28px 48px;
 }
 
-.mobile-bar { display: none; }
+.mobile-bar, .tabbar { display: none; }
 
 // Login / register
 .guest-bar {
@@ -130,4 +130,55 @@ nav { display: flex; flex-direction: column; gap: 3px; }
 
   .page { padding: 18px 16px 40px; }
   .guest-bar { padding: 14px 16px; }
+
+  // Regular users: bottom tab bar replaces the top bar + menu panel
+  .has-tabs {
+    .mobile-bar, .side { display: none !important; }
+    .page { padding-bottom: 112px; }
+  }
+  .tabbar {
+    position: fixed;
+    z-index: 30;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    height: 68px;
+    padding: 0 6px;
+    border-radius: 24px;
+    background: var(--card);
+    box-shadow: var(--shadow);
+  }
+  .tab {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 0;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 11px;
+    font-weight: 600;
+    span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    &.active, &:hover { color: var(--accent); }
+  }
+  .tab-plus {
+    width: 58px;
+    height: 58px;
+    flex: none;
+    margin: -30px 4px 0; // sticks out above the bar
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: 0 0 0 6px var(--bg), var(--shadow);
+    &:hover { color: var(--on-accent); filter: brightness(1.08); }
+  }
+  .tab-dot { position: absolute; top: 4px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--warm); }
 }

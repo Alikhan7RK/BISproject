@@ -24,6 +24,7 @@ interface NavItem {
 const USER_NAV: NavItem[] = [
   { link: '/dashboard', key: 'nav.dashboard' },
   { link: '/add-meal', key: 'nav.addMeal' },
+  { link: '/analytics', key: 'nav.analytics' },
   { link: '/history', key: 'nav.history' },
   { link: '/dishes', key: 'nav.dishes' },
   { link: '/recommendations', key: 'nav.recommendations', badge: true },
@@ -51,6 +52,8 @@ export class App implements OnInit {
 
   protected readonly initial = initial;
   readonly nav = computed(() => (this.auth.isNutritionist() ? NUTRITIONIST_NAV : USER_NAV));
+  /** Regular users get the bottom tab bar on narrow screens (nutritionists keep the menu panel). */
+  readonly tabs = computed(() => this.auth.isLoggedIn() && !this.auth.isNutritionist());
   /** Phone layout: the menu panel under the top bar is open. */
   readonly menuOpen = signal(false);
 

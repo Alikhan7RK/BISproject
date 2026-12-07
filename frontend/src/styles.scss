@@ -26,6 +26,8 @@ html[data-theme='light'] {
   --sel: #e8f3ec; // selected option (AI suggestion, chosen dish)
   --danger: #b42318; // error text
   --shadow: 0 14px 30px -18px rgba(16, 35, 26, 0.45);
+  // design v2: every white card floats a little on the sage background
+  --shadow-soft: 0 1px 2px rgba(16, 35, 26, 0.04), 0 10px 28px -14px rgba(16, 35, 26, 0.16);
   // dish tiles: soft tints + dark letter
   --tint-1: #fbe7b5;
   --tint-2: #f8d3c1;
@@ -58,6 +60,7 @@ html[data-theme='dark'] {
   --sel: #16301f;
   --danger: #ff9b8f;
   --shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.8);
+  --shadow-soft: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 30px -16px rgba(0, 0, 0, 0.75);
   --tint-1: #4a3c1c;
   --tint-2: #4a2e22;
   --tint-3: #45391a;
@@ -123,11 +126,11 @@ button { font-family: inherit; }
   > div { display: flex; align-items: center; gap: 12px; }
 }
 
-.stack { display: flex; flex-direction: column; gap: 18px; }
+.stack { display: flex; flex-direction: column; gap: 20px; }
 
 .grid {
   display: grid;
-  gap: 18px;
+  gap: 20px;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 }
 
@@ -151,14 +154,102 @@ button { font-family: inherit; }
 // ---------- Cards and tiles ----------
 .card {
   background: var(--card);
-  border-radius: 22px;
-  padding: 20px 22px;
-  margin-bottom: 18px;
+  border-radius: 24px;
+  padding: 22px 24px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-soft);
 }
 .stack > .card, .grid > .card { margin-bottom: 0; }
 
 .lift { transition: transform 0.25s ease, box-shadow 0.25s ease; }
 .lift:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+
+// Section title above a row of cards ("Today's meals   See all")
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 2px 12px;
+  h2 { margin: 0; font-size: 20px; font-weight: 800; }
+}
+
+// Dish photo block: the dish image, or a big tinted first letter when there is no image.
+// Size it from the page (width/height or aspect-ratio); the content always stays inside.
+.photo {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 100%;
+  border-radius: 18px;
+  background: var(--tint-1);
+  color: var(--tint-text);
+  font-family: var(--font-head);
+  font-weight: 800;
+  font-size: 34px;
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+}
+
+// Round arrow button in the corner of a card (dish cards, promo card)
+.arrow-btn {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--text);
+  text-decoration: none;
+  &:hover { background: var(--accent); color: var(--on-accent); }
+}
+
+// Small stat tile: big number + caption (profile header, analytics)
+.stat-tile {
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--soft);
+  border-radius: 18px;
+  padding: 12px 10px;
+  text-align: center;
+  .num { display: block; font-size: 20px; line-height: 1.2; }
+  .muted { font-size: 12px; }
+}
+
+// Settings-style list: rows with an icon, a label, a value and a chevron
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--soft);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  &:last-child { border-bottom: 0; }
+  &:hover { color: var(--text); }
+  .grow { flex: 1; min-width: 0; }
+  .value { color: var(--muted); font-weight: 500; font-size: 13px; }
+  &.danger-row { color: var(--danger); }
+}
+.list-icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--sel);
+  color: var(--accent);
+}
+.danger-row .list-icon { background: var(--warn-bg); color: var(--danger); }
 
 .card-head {
   display: flex;
@@ -260,6 +351,7 @@ button { font-family: inherit; }
   &.danger { background: transparent; color: var(--danger); border-color: var(--border); font-weight: 600; }
   &.danger:hover { background: var(--warn-bg); }
   &.sm { min-height: 34px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
+  &.pill { border-radius: 999px; }
   &.block { display: flex; width: 100%; }
   &.icon { width: 44px; padding: 0; }
 }
@@ -312,12 +404,13 @@ input[type='file'] { padding: 8px; }
   border-radius: 16px;
   padding: 4px 6px 4px 16px;
   color: var(--muted);
+  box-shadow: var(--shadow-soft);
   &:focus-within { border-color: var(--accent); }
   input { margin: 0; border: 0; padding: 8px 0; background: transparent; box-shadow: none; font-size: 15px; }
   input:focus { box-shadow: none; }
   svg { flex: none; }
 }
-.card .search-field { background: var(--soft); border-color: transparent; }
+.card .search-field { background: var(--soft); border-color: transparent; box-shadow: none; }
 .card .search-field:focus-within { border-color: var(--accent); }
 
 // ---------- Chips, badges, segmented, switch ----------
@@ -338,6 +431,16 @@ input[type='file'] { padding: 8px; }
 button.chip { min-height: 44px; padding: 0 18px; font-size: 14px; cursor: pointer; border-color: var(--border); background: var(--card); color: var(--text); }
 button.chip.active, .chip.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .chip.warn { background: var(--warn-bg); color: var(--warn-text); }
+// A chip inside a card must never stick out: one line, cut with "…" (full text in [title])
+.chip.clip { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 28px; }
+
+// Row of filter chips (dish categories): wraps onto new lines on narrow screens
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  button.chip { min-height: 38px; padding: 0 14px; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+}
 .chip.accent { background: var(--sel); color: var(--accent); }
 
 .badge {
@@ -351,6 +454,36 @@ button.chip.active, .chip.active { background: var(--accent); border-color: var(
   font-weight: 700;
   display: inline-grid;
   place-items: center;
+}
+
+// White chip floating over a photo ("Analyzing your meal…"); place it with top/left in the page
+.float-chip {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+// Blinking dot (inside .float-chip while waiting)
+.pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.25; } }
+
+// "P 12 · C 40 · F 9 g" line with small coloured squares: <span class="pcf"><span><i style="background: var(--saffron)"></i>P 12</span>…
+.pcf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-weight: 600;
+  i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
 }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; flex: none; }
@@ -452,6 +585,6 @@ tbody tr:hover td { background: var(--soft); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
-  .rise, .sway, .scan { animation: none !important; }
+  .rise, .sway, .scan, .pulse { animation: none !important; }
   .lift:hover { transform: none; }
 }
