@@ -2,9 +2,11 @@
 Food recognition predictor.
 
 The model is trained in Google Colab (ml/notebooks/train_food_model.ipynb).
-Colab exports two files that go into backend/ml/weights/:
-    food_model.pth  - trained weights (state_dict)
-    classes.json    - class names in the SAME order as during training
+Colab exports these files that go into backend/ml/weights/:
+    food_model.pth   - trained weights (state_dict)
+    classes.json     - class names in the SAME order as during training
+    model_info.json  - (model v3+) which architecture was trained, e.g. {"arch": "resnet50"}.
+                       Without it we assume ResNet-18 (models v1 and v2).
 
 The architecture and preprocessing below MUST match the notebook exactly,
 otherwise predictions will be wrong.
@@ -19,6 +21,8 @@ import threading
 from django.conf import settings
 
 IMAGE_SIZE = 224
+# Architectures the notebooks can train. Only these names are accepted from model_info.json.
+ARCHITECTURES = ("resnet18", "resnet50")
 MEAN = [0.485, 0.456, 0.406]  # ImageNet values, same as in Colab
 STD = [0.229, 0.224, 0.225]
 
@@ -52,8 +56,15 @@ class FoodPredictor:
         self.torch = torch
         self.classes = json.loads(classes_path.read_text(encoding="utf-8"))
 
-        # Same architecture as in the notebook: ResNet-18 with a new last layer.
-        model = models.resnet18()
+        # Which network was trained: model_info.json (v3+) or ResNet-18 (v1, v2).
+        info_path = weights_dir / "model_info.json"
+        info = json.loads(info_path.read_text(encoding="utf-8")) if info_path.exists() else {}
+        self.arch = info.get("arch", "resnet18")
+        if self.arch not in ARCHITECTURES:
+            raise ModelNotReady(f"Unknown architecture in model_info.json: {self.arch}")
+
+        # Same architecture as in the notebook: a ResNet with a new last layer.
+        model = getattr(models, self.arch)()
         model.fc = torch.nn.Linear(model.fc.in_features, len(self.classes))
         model.load_state_dict(torch.load(weights_path, map_location="cpu"))
         model.eval()
