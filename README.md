@@ -47,7 +47,8 @@ npx ng serve
 ```
 
 Open http://localhost:4200. Demo logins: `demo / demo12345`, `nutri / nutri12345`,
-admin panel http://localhost:8000/admin/ with `admin / admin12345`.
+admin panel http://localhost:8000/admin/ with `admin / admin12345` (everything),
+`nutri / nutri12345` (Nutritionists group: own clients only) or `editor / editor12345` (Content managers: dishes).
 
 ## AI model
 

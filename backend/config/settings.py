@@ -126,10 +126,54 @@ ML_MODEL_DIR = BASE_DIR / "ml" / "weights"
 # Optional LLM API for meal advice
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 
+# Admin panel look (jazzmin). Which menu items a staff user sees depends on their
+# group permissions (see nutrition/migrations/0002_admin_groups.py).
 JAZZMIN_SETTINGS = {
     "site_title": "NutriScan Admin",
     "site_header": "NutriScan",
     "site_brand": "NutriScan",
-    "welcome_sign": "NutriScan administration",
+    "welcome_sign": "Welcome to NutriScan admin: manage users, dishes, meals and recommendations",
+    "copyright": "NutriScan · KBTU 2026",
+    "search_model": ["accounts.User", "nutrition.Dish"],
+    "topmenu_links": [
+        {"name": "Home", "url": "admin:index"},
+        {"name": "Open the app", "url": "http://localhost:4200", "new_window": True},
+    ],
+    # Menu order: users first, then the food data, then Django's groups
+    "order_with_respect_to": [
+        "accounts", "accounts.user",
+        "nutrition", "nutrition.dish", "nutrition.dishcategory", "nutrition.meal",
+        "nutrition.recommendation", "nutrition.nutritiongoal",
+        "auth",
+    ],
+    "icons": {
+        "accounts.User": "fas fa-user",
+        "auth.Group": "fas fa-users-cog",
+        "nutrition.Dish": "fas fa-utensils",
+        "nutrition.DishCategory": "fas fa-tags",
+        "nutrition.Meal": "fas fa-camera",
+        "nutrition.Recommendation": "fas fa-comment-medical",
+        "nutrition.NutritionGoal": "fas fa-bullseye",
+    },
+    "default_icon_parents": "fas fa-folder",
+    "default_icon_children": "fas fa-circle",
+    "related_modal_active": True,
+    "custom_css": "admin/nutriscan.css",  # nutrition/static/admin/nutriscan.css: our green
     "show_ui_builder": False,
+}
+
+JAZZMIN_UI_TWEAKS = {
+    "navbar": "navbar-success navbar-dark",
+    "sidebar": "sidebar-dark-success",
+    "brand_colour": "navbar-success",
+    "accent": "accent-success",
+    "sidebar_nav_child_indent": True,
+    "button_classes": {
+        "primary": "btn-success",
+        "secondary": "btn-outline-secondary",
+        "info": "btn-outline-info",
+        "warning": "btn-warning",
+        "danger": "btn-danger",
+        "success": "btn-success",
+    },
 }
