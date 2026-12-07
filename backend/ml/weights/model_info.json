@@ -1,0 +1,1 @@
+{"arch": "resnet50", "image_size": 224, "classes": 133, "top1": 0.8812, "top3": 0.9589}
