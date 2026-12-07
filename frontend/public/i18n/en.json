@@ -14,7 +14,8 @@
     "language": "Language",
     "unread": "{{n}} unread",
     "home": "Home",
-    "analytics": "Analytics"
+    "analytics": "Analytics",
+    "coach": "AI Coach"
   },
   "auth": {
     "loginTitle": "Log in to NutriScan",
@@ -58,12 +59,13 @@
     "manual": "chosen manually",
     "addMealType": "Add {{type}}",
     "ringLabel": "{{eaten}} of {{goal}} kcal eaten",
-    "calories": "Calories",
-    "onTrack": "You're on track",
-    "overGoal": "Over your goal",
-    "promoTitle": "Track food with AI",
-    "promoText": "Take a photo of your plate: our model recognizes the dish and counts the calories.",
-    "seeAnalytics": "See analytics"
+    "seeAnalytics": "See analytics",
+    "heroSub": "Smart nutrition with AI. Real results.",
+    "trackMeal": "Track your meal",
+    "todaysCalories": "Today's calories",
+    "last7": "Last 7 days",
+    "water": "Water",
+    "litres": "L"
   },
   "nutrients": {
     "protein": "Protein",
@@ -200,13 +202,38 @@
   "analytics": {
     "title": "Analytics",
     "period": "Period",
-    "week": "Week",
-    "month": "Month",
     "avgKcal": "Average per day",
     "daysOnGoal": "{{n}} of {{total}} days within goal",
     "noData": "No meals in this period yet",
     "macros": "Macros",
     "macrosHint": "Share of calories from protein, carbs and fat",
-    "kcalPerDay": "kcal / day"
+    "w1": "1W",
+    "m1": "1M",
+    "m3": "3M",
+    "trend": "Nutrition trend",
+    "topFoods": "Top foods",
+    "times": "{{n}}×",
+    "progress": "Your progress",
+    "goalAchieved": "within goal",
+    "insightsTitle": "Personal AI insights",
+    "insightsText": "Ask the coach what to change this week.",
+    "caloriesKcal": "Calories, kcal",
+    "proteinG": "Protein, g"
+  },
+  "coach": {
+    "sideText": "Ask about your food",
+    "ask": "Ask now",
+    "badge": "AI",
+    "intro": "Hi! I know what you ate today and your goal. Ask me anything about your food.",
+    "q1": "What should I eat for dinner?",
+    "q2": "How much protein do I still need today?",
+    "q3": "Is my day balanced?",
+    "placeholder": "Ask the AI coach…",
+    "send": "Send",
+    "unavailable": "The AI coach is not available right now. Everything else works as usual, so please try again later."
+  },
+  "topbar": {
+    "searchPlaceholder": "Search dishes, meals, nutritionists…",
+    "account": "Account menu"
   }
 }

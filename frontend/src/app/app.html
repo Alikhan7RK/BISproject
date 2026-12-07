@@ -1,4 +1,4 @@
-<!-- Language segmented control + dark mode switch: the same in the side menu and in the guest top bar -->
+<!-- Language segmented control + dark mode switch: in the avatar menu and in the guest top bar -->
 <ng-template #controls>
   <div class="segmented" role="group" [attr.aria-label]="'nav.language' | translate">
     @for (l of lang.languages; track l.code) {
@@ -12,88 +12,144 @@
   </button>
 </ng-template>
 
-<div class="shell" [class.guest]="!auth.isLoggedIn()" [class.has-tabs]="tabs()">
-  @if (auth.isLoggedIn()) {
-    <!-- Phones: top bar with a menu button (hidden on wide screens) -->
-    <header class="mobile-bar">
-      <a [routerLink]="auth.homeUrl()" class="brand-link"><app-logo [size]="30" /></a>
-      <button type="button" class="btn ghost icon" aria-controls="side-menu" [attr.aria-expanded]="menuOpen()"
-              [attr.aria-label]="'nav.menu' | translate" (click)="menuOpen.set(!menuOpen())">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          @if (menuOpen()) { <path d="M6 6l12 12M18 6L6 18" /> } @else { <path d="M4 7h16M4 12h16M4 17h16" /> }
-        </svg>
-      </button>
-    </header>
-
-    <!-- Wide screens: side menu. Phones: the same menu as a panel under the top bar -->
-    <aside id="side-menu" class="side" [class.open]="menuOpen()">
+@if (auth.isLoggedIn()) {
+  <div class="frame" [class.has-tabs]="tabs()">
+    <!-- Sidebar (wide screens). On phones: hidden for users (bottom tabs), a menu panel for nutritionists -->
+    <aside id="side-menu" class="sidebar" [class.open]="menuOpen()">
       <a [routerLink]="auth.homeUrl()" class="brand-link side-brand"><app-logo /></a>
 
       <nav [attr.aria-label]="'nav.menu' | translate">
-        @for (item of nav(); track item.link) {
-          <a [routerLink]="item.link" routerLinkActive="active" class="nav-item">
-            <span class="nav-label"><span class="nav-dot"></span>{{ item.key | translate }}</span>
-            @if (item.badge && unread.count() > 0) {
-              <span class="badge" [attr.aria-label]="'nav.unread' | translate: { n: unread.count() }">{{ unread.count() }}</span>
-            }
-          </a>
+        @for (item of nav(); track item.key) {
+          @if (item.fragment) {
+            <!-- AI coach: a card on the dashboard, not a page, so it is never shown as "active" -->
+            <a class="nav-link" [routerLink]="item.link" [fragment]="item.fragment">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="item.icon" /></svg>
+              <span class="grow">{{ item.key | translate }}</span>
+            </a>
+          } @else {
+            <a class="nav-link" [routerLink]="item.link" routerLinkActive="active">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="item.icon" /></svg>
+              <span class="grow">{{ item.key | translate }}</span>
+              @if (item.badge && unread.count() > 0) {
+                <span class="badge" [attr.aria-label]="'nav.unread' | translate: { n: unread.count() }">{{ unread.count() }}</span>
+              }
+            </a>
+          }
         }
       </nav>
 
-      <div class="side-bottom">
+      <!-- Dark green AI coach card at the bottom (regular users) -->
+      @if (tabs()) {
+        <div class="side-coach">
+          <svg class="side-coach-orn" width="120" height="84" viewBox="0 0 100 70" aria-hidden="true">
+            <path d="M50 66C50 40 34 22 20 30 8 37 12 54 25 52c9-2 8-13 1-12M50 66C50 40 66 22 80 30c12 7 8 24-5 22-9-2-8-13-1-12M50 66V40"
+                  fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          </svg>
+          <strong>{{ 'nav.coach' | translate }}</strong>
+          <span>{{ 'coach.sideText' | translate }}</span>
+          <a class="btn sm side-coach-btn" routerLink="/dashboard" fragment="coach">
+            {{ 'coach.ask' | translate }}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </a>
+        </div>
+      }
+    </aside>
+
+    <div class="main-col">
+      <!-- Top bar: search, bell, avatar with a small menu -->
+      <header class="topbar">
+        @if (!tabs()) {
+          <!-- Phones, nutritionists: open the menu panel -->
+          <button type="button" class="icon-btn menu-btn" aria-controls="side-menu" [attr.aria-expanded]="menuOpen()"
+                  [attr.aria-label]="'nav.menu' | translate" (click)="menuOpen.set(!menuOpen())">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              @if (menuOpen()) { <path d="M6 6l12 12M18 6L6 18" /> } @else { <path d="M4 7h16M4 12h16M4 17h16" /> }
+            </svg>
+          </button>
+        }
+        <a [routerLink]="auth.homeUrl()" class="brand-link top-brand"><app-logo [size]="30" /></a>
+
+        <form class="top-search" role="search" (ngSubmit)="search()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+          <label class="sr-only" for="top-search">{{ 'nav.search' | translate }}</label>
+          <input id="top-search" type="search" name="q" [(ngModel)]="query" [placeholder]="'topbar.searchPlaceholder' | translate" />
+        </form>
+        <!-- very narrow screens: the input is hidden, this icon opens the search page -->
+        <a class="icon-btn search-icon" routerLink="/search" [attr.aria-label]="'nav.search' | translate">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+        </a>
+
+        @if (tabs()) {
+          <a class="icon-btn bell" routerLink="/recommendations"
+             [attr.aria-label]="unread.count() ? ('nav.unread' | translate: { n: unread.count() }) : ('nav.recommendations' | translate)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" /></svg>
+            @if (unread.count() > 0) { <span class="badge bell-badge">{{ unread.count() }}</span> }
+          </a>
+        }
+
         @if (auth.user(); as user) {
-          <div class="user-row">
-            <a routerLink="/profile" routerLinkActive="active" class="user-chip">
-              <!-- small round avatar, or the first letter of the username -->
+          <div class="user-menu" #userMenuBox>
+            <button type="button" class="avatar-btn" aria-haspopup="true" [attr.aria-expanded]="userMenu()"
+                    [attr.aria-label]="'topbar.account' | translate" (click)="userMenu.set(!userMenu())">
               @if (user.avatar) {
-                <img class="avatar" [src]="user.avatar" alt="" width="32" height="32" />
+                <img class="avatar" [src]="user.avatar" alt="" width="40" height="40" />
               } @else {
                 <span class="avatar user-initial">{{ initial(user.username) }}</span>
               }
-              <span class="user-name">{{ user.username }}</span>
-            </a>
-            <button type="button" class="btn ghost sm" (click)="auth.logout()">{{ 'nav.logout' | translate }}</button>
+            </button>
+            @if (userMenu()) {
+              <div class="menu-pop">
+                <div class="menu-who">
+                  <strong>{{ user.first_name || user.username }}</strong>
+                  <span class="muted small">{{ 'role.' + user.role | translate }}</span>
+                </div>
+                <ng-container [ngTemplateOutlet]="controls" />
+                <a class="menu-item" routerLink="/profile">{{ 'nav.profile' | translate }}</a>
+                <button type="button" class="menu-item danger-text" (click)="auth.logout()">{{ 'nav.logout' | translate }}</button>
+              </div>
+            }
           </div>
         }
-        <ng-container [ngTemplateOutlet]="controls" />
-      </div>
-    </aside>
-  } @else {
-    <!-- Login / register: slim top bar -->
-    <header class="guest-bar">
-      <app-logo />
-      <div class="guest-controls"><ng-container [ngTemplateOutlet]="controls" /></div>
-    </header>
-  }
+      </header>
 
-  <main class="page">
+      <main class="page">
+        <router-outlet />
+      </main>
+    </div>
+
+    <!-- Narrow screens (< 900px), regular users: bottom tab bar -->
+    @if (tabs()) {
+      <nav class="tabbar" [attr.aria-label]="'nav.menu' | translate">
+        <a routerLink="/dashboard" routerLinkActive="active" class="tab">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" /></svg>
+          <span>{{ 'nav.home' | translate }}</span>
+        </a>
+        <a routerLink="/analytics" routerLinkActive="active" class="tab">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
+          <span>{{ 'nav.analytics' | translate }}</span>
+        </a>
+        <a routerLink="/add-meal" routerLinkActive="active" class="tab-plus" [attr.aria-label]="'nav.addMeal' | translate" [title]="'nav.addMeal' | translate">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </a>
+        <a routerLink="/dishes" routerLinkActive="active" class="tab">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h18a9 9 0 0 1-18 0zM8 8c0-2 2-2 2-4M13 8c0-2 2-2 2-4" /></svg>
+          <span>{{ 'nav.dishes' | translate }}</span>
+        </a>
+        <a routerLink="/profile" routerLinkActive="active" class="tab">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg>
+          <span>{{ 'nav.profile' | translate }}</span>
+          @if (unread.count() > 0) { <span class="tab-dot" [attr.aria-label]="'nav.unread' | translate: { n: unread.count() }"></span> }
+        </a>
+      </nav>
+    }
+  </div>
+} @else {
+  <!-- Login / register: slim top bar -->
+  <header class="guest-bar">
+    <app-logo />
+    <div class="guest-controls"><ng-container [ngTemplateOutlet]="controls" /></div>
+  </header>
+  <main class="page guest-page">
     <router-outlet />
   </main>
-
-  <!-- Narrow screens (< 900px), regular users: bottom tab bar instead of the top menu.
-       History, Recommendations, Search, language and theme are in the Profile list. -->
-  @if (tabs()) {
-    <nav class="tabbar" [attr.aria-label]="'nav.menu' | translate">
-      <a routerLink="/dashboard" routerLinkActive="active" class="tab">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" /></svg>
-        <span>{{ 'nav.home' | translate }}</span>
-      </a>
-      <a routerLink="/analytics" routerLinkActive="active" class="tab">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
-        <span>{{ 'nav.analytics' | translate }}</span>
-      </a>
-      <a routerLink="/add-meal" routerLinkActive="active" class="tab-plus" [attr.aria-label]="'nav.addMeal' | translate" [title]="'nav.addMeal' | translate">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-      </a>
-      <a routerLink="/dishes" routerLinkActive="active" class="tab">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h18a9 9 0 0 1-18 0zM8 8c0-2 2-2 2-4M13 8c0-2 2-2 2-4" /></svg>
-        <span>{{ 'nav.dishes' | translate }}</span>
-      </a>
-      <a routerLink="/profile" routerLinkActive="active" class="tab">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg>
-        <span>{{ 'nav.profile' | translate }}</span>
-        @if (unread.count() > 0) { <span class="tab-dot" [attr.aria-label]="'nav.unread' | translate: { n: unread.count() }"></span> }
-      </a>
-    </nav>
-  }
-</div>
+}

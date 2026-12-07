@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Subject, debounceTime, distinctUntilChanged, switchMap } from 'rxjs';
 
@@ -70,6 +71,7 @@ export class SearchPage implements OnInit {
   protected lang = inject(LanguageService);
   private api = inject(ApiService);
   private destroyRef = inject(DestroyRef);
+  private route = inject(ActivatedRoute);
 
   protected readonly initial = initial;
   protected readonly tint = tintClass;
@@ -87,5 +89,15 @@ export class SearchPage implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((r) => this.result.set(r));
+
+    // The top bar search opens /search?q=...: fill the box and search right away.
+    // Subscribed (not a snapshot) so a new top bar search while already on this page works too.
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const q = params.get('q') ?? '';
+      if (q && q !== this.query) {
+        this.query = q;
+        this.input$.next(q);
+      }
+    });
   }
 }

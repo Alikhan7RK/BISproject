@@ -146,3 +146,15 @@ export interface HealthProfile {
   height_cm: number | null;
   weight_kg: string | number | null;
 }
+
+/** GET /api/water/?date= (sprint, Nurasyl). May not exist yet: ApiService.water() then returns null. */
+export interface WaterDay {
+  date: string;
+  amount_ml: number;
+  goal_ml: number;
+}
+
+/** POST /api/ai/coach/ (sprint, Nurasyl): Gemini answer in the user's language. */
+export interface CoachAnswer {
+  answer: string;
+}

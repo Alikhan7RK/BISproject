@@ -16,9 +16,9 @@ Rebuild the same look in Angular with the CSS variables below. Do not copy the r
 
 Live mockup (Alikhan's link): https://claude.ai/artifact/NQgSQPkzmydp8rdXdLrh2q
 
-> **Design v2 (Mon 7 Dec):** the app moved towards two light nutrition-app reference boards,
-> keeping our colours, fonts and logo. What changed is in the section
-> [Design v2](#design-v2-what-changed) at the end; where it disagrees with older text above, v2 wins.
+> **Design v3 (Mon 7 Dec):** the app now follows the reference board `docs/design/ref/target.png`
+> (local only, not in git), keeping our name, logo and fonts. See [Design v3](#design-v3-what-changed)
+> at the end; where it disagrees with older text above, v3 wins.
 
 ## Mood
 
@@ -95,66 +95,55 @@ over 7 s, scan line moves while waiting for the AI. Wrap all of it in
 - Keep contrast at least 4.5:1 for text. Use the variables, never raw hex in components.
 - Icons: simple inline stroke SVGs (no emoji, no icon font needed).
 
-## Design v2: what changed
+## Design v3: what changed
 
-Goal: lighter and more photographic. Same colours, fonts, logo and behaviour.
+Goal: look like the reference board (light dashboard, dark panel, analytics panel) with our
+name, ram's-horn logo, Bricolage Grotesque + Inter and all current behaviour.
 
-**Global (`styles.scss`)**
-- `.card`: radius 24 px, `box-shadow: var(--shadow-soft)`, a bit more padding; search fields float
-  with the same shadow.
-- New shared classes:
-  - `.photo` + `.tint-N`: the dish image, or the tinted first letter when there is none. Size it from the page.
-  - `.arrow-btn`: round arrow in a card corner.
-  - `.stat-tile`: big number with a caption.
-  - `.list-row` + `.list-icon`: settings rows (`.danger-row` for Log out).
-  - `.section-head`: title above a row of cards.
-  - `.chip-row`: filter chips that wrap. `.chip.clip`: a chip that is cut with "…" inside its card.
-  - `.float-chip` + `.pulse`: a white chip over a photo.
-  - `.pcf`: the "P 12 · C 40 · F 9 g" line.
-  - `.btn.pill`.
-- Chart helpers live in `shared/chart.ts`: theme colours (`css()`, `withAlpha()`), the dashed goal-line
-  plugin, weekday labels.
+**Tokens (`styles.scss`)**
+- Light (default): page `--bg` `#F2F5F1`, new `--accent-soft` (`#E4F2E8`, active nav pill and
+  `.chip.accent`), `--hero-grad` (white → pale green, dashboard hero).
+- Dark, redone like the dark panel: `--bg` `#080F0B` (near-black green), `--card` `#111A15`,
+  `--soft` `#19241E`, bright green `--accent` `#4CD685` with dark `--on-accent` `#052012`,
+  `--text` `#F3F7F4`, `--muted` `#A2B3A8`. Cards get a faint inner ring in the shadow.
+- Pill buttons (`.btn` radius 999, `.btn.icon` round), pill search fields, inputs radius 14,
+  page `h1` 32 px / 800.
+- New shared classes: `.card-title` (small grey title), `.big-num` (30 px number + muted unit),
+  `.mini-ring`, `.ring-bg`, `.sparkline`, `.legend-list`, `.leaf`, `.photo-row`, `.insight-card`,
+  `.bubble` (coach chat). The shell, dashboard and analytics layout classes are global too
+  (component style budget is 4 kB).
 
-**Navigation**
-- Desktop: side menu as before, with **Analytics** added.
-- Under 900 px, regular users get a **bottom tab bar**: Home, Analytics, a round raised "+" (Add meal),
-  Dishes, Profile. It replaces the top bar and menu. An orange dot on Profile means unread
-  recommendations. History, Recommendations and Search are rows in the Profile list on phones.
-- Nutritionists keep the top bar + menu panel on phones.
+**Shell** (`app.html`)
+- Sidebar (white, ≥ 900 px): logo, icon + label links. Users: Home, Add meal, Analytics, History,
+  Dishes, Recommendations (badge), AI Coach (`/dashboard#coach`), Profile. Nutritionists: My clients,
+  Recommendations, Dishes, Search, Profile.
+- At the bottom of the sidebar (users) a dark green AI coach card with a faint ram's horn, linking
+  to the coach.
+- Top bar: pill search "Search dishes, meals, nutritionists…" → `/search?q=` (the search page reads
+  `q`); bell with the unread count (users) → Recommendations; avatar menu with EN/RU/KZ, Dark mode,
+  Profile, Log out (closes on outside click, Escape, navigation).
+- Under 900 px: no sidebar; top bar with logo, search icon, bell, avatar. Users keep the bottom tab
+  bar (Home, Analytics, round "+", Dishes, Profile); nutritionists get a menu button that opens
+  the sidebar as a panel.
+- Router `anchorScrolling` is on, so `#coach` scrolls to the coach card.
 
 **Dashboard**
-- Greeting + date on the sage background, saffron "Snap a meal" pill.
-- The dark hero is replaced by a **white calorie card**: ring (track `--soft`, three macro arcs) with
-  kcal in the middle and the macros list with bars on the right.
-- Side column: a small **status card**, "You're on track" (green check) or "Over your goal"
-  (warm), and the **"Track food with AI"** promo card (`--coach` background, links to Add meal).
-- **Today's meals**: a horizontal row of cards with the dish photo (`Dish.image`, tinted letter
-  as fallback), meal type, time, portion / AI %, kcal, P/C/F. Ends with a dashed "+ Add dinner" slot.
-- The weekly bar chart stays, with a link to Analytics.
+- Hero: date, big greeting headline, subline + kcal left/over, "Track your meal →" pill; on the
+  right a big round food photo (Dish.image of `greek_salad`, else `caesar_salad`, else a soft green
+  bowl placeholder); three small leaves.
+- Three cards: Today's calories (number / goal, % ring, 7-day sparkline), Macros (SVG donut +
+  legend with %), Water (`GET /api/water/?date=`; the card is hidden until that endpoint exists).
+- Today's meals photo cards (as in v2), weekly bar chart, and the **AI coach card** (`id="coach"`):
+  intro bubble, three quick questions, input → `POST /api/ai/coach/`. Any error (endpoint missing,
+  503) shows a calm "not available right now" bubble; the rest of the page is unaffected.
 
-**Analytics** (`/analytics`, regular users)
-- Week / Month segmented control (`GET /api/meals/weekly/?days=7|30`).
-- Average kcal per day (counts only days with meals), "n of m days within goal".
-- Smooth line chart (`tension 0.4`) with a soft green gradient fill and the dashed goal line.
-- Macros donut: share of calories from protein / carbs / fat, from `GET /api/meals/summary/?date=`
-  for each day with meals. Our own legend shows g/day and %.
+**Analytics**
+- 1W / 1M / 3M (7 / 30 / 90 days). Data from my meals list (`ApiService.mealsSince`, page by page)
+  + the goal, because `meals/weekly/` stops at 31 days and has no protein.
+- Nutrition trend: calories (green, gradient fill) and protein (saffron, right axis), dashed goal line.
+- Your progress: ring with % of logged days within the goal + trophy line.
+- Top foods: the 5 most logged dishes as photos. Macros donut. Green "AI insights" card → coach.
 
-**Profile**
-- Header card: avatar, name, role, **three stat tiles**: weight, height and age when known
-  (`GET /api/profile/health/`, or `NutritionGoal.weight_kg`), otherwise the daily kcal goal and
-  protein goal.
-- A settings list: Personal info, My goal and My nutritionist open their form inside the list.
-  Language (EN/RU/KZ) and Dark mode work right in their row. Log out is the last row.
-
-**Dishes**
-- Recipe-style cards: photo on top, category chip (cut with "…", never sticks out), name,
-  kcal / 100 g, P/C/F, arrow button → Add meal with that dish chosen (`/add-meal?dish=ID`).
-- Category filter as chips. Search is debounced. **All** matching dishes are loaded, not only the
-  first page of 20 (`ApiService.allDishes`).
-
-**Add meal**
-- While recognizing: an "Analyzing your meal…" chip over the photo (plus the scan line).
-- The best result (≥ 60 %) appears as a white card that **overlaps the bottom of the photo**:
-  thumb, name, %, kcal and P/C/F for the default portion. Top-3 suggestions stay below.
-- "Choose manually" searches the server as you type and lists all matches, with dish photos.
-
+**Other pages** keep their layout and get the new look from the shared classes
+(cards, pills, chips, page titles). Dishes, Add meal and Profile keep their v2 features
+(photo cards, category chips, all pages loaded, result card over the photo, settings list).
