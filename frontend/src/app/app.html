@@ -1,45 +1,72 @@
-<header class="topbar">
-  <a class="brand" [routerLink]="auth.homeUrl()">NutriScan</a>
-
-  <!-- The menu depends on the role (the routes are protected by guards as well) -->
-  @if (auth.isLoggedIn()) {
-    <nav>
-      @if (auth.isNutritionist()) {
-        <a routerLink="/clients" routerLinkActive="active">{{ 'nav.clients' | translate }}</a>
-        <a routerLink="/recommendations" routerLinkActive="active">{{ 'nav.recommendations' | translate }}</a>
-        <a routerLink="/dishes" routerLinkActive="active">{{ 'nav.dishes' | translate }}</a>
-      } @else {
-        <a routerLink="/dashboard" routerLinkActive="active">{{ 'nav.dashboard' | translate }}</a>
-        <a routerLink="/add-meal" routerLinkActive="active">{{ 'nav.addMeal' | translate }}</a>
-        <a routerLink="/history" routerLinkActive="active">{{ 'nav.history' | translate }}</a>
-        <a routerLink="/dishes" routerLinkActive="active">{{ 'nav.dishes' | translate }}</a>
-        <a routerLink="/recommendations" routerLinkActive="active">{{ 'nav.recommendations' | translate }}</a>
-      }
-      <a routerLink="/search" routerLinkActive="active">{{ 'nav.search' | translate }}</a>
-    </nav>
-  }
-
-  <div class="right">
-    <div class="langs">
-      @for (l of lang.languages; track l.code) {
-        <button type="button" [class.active]="lang.current() === l.code" (click)="changeLanguage(l.code)">{{ l.label }}</button>
-      }
-    </div>
-    @if (auth.user(); as user) {
-      <a routerLink="/profile" class="user row" style="gap: 8px">
-        <!-- small round avatar, or the first letter of the username -->
-        @if (user.avatar) {
-          <img class="avatar" [src]="user.avatar" alt="" style="width: 28px; height: 28px" />
-        } @else {
-          <span class="avatar" style="width: 28px; height: 28px; font-size: 13px">{{ user.username[0].toUpperCase() }}</span>
-        }
-        {{ user.username }}
-      </a>
-      <button type="button" class="link" (click)="auth.logout()">{{ 'nav.logout' | translate }}</button>
+<!-- Language segmented control + dark mode switch: the same in the side menu and in the guest top bar -->
+<ng-template #controls>
+  <div class="segmented" role="group" [attr.aria-label]="'nav.language' | translate">
+    @for (l of lang.languages; track l.code) {
+      <button type="button" [class.active]="lang.current() === l.code" [attr.aria-pressed]="lang.current() === l.code"
+              (click)="changeLanguage(l.code)">{{ l.label }}</button>
     }
   </div>
-</header>
+  <button type="button" class="switch" role="switch" [attr.aria-checked]="theme.theme() === 'dark'" (click)="theme.toggle()">
+    <span>{{ 'nav.darkMode' | translate }}</span>
+    <span class="track"><span class="knob"></span></span>
+  </button>
+</ng-template>
 
-<main class="page">
-  <router-outlet />
-</main>
+<div class="shell" [class.guest]="!auth.isLoggedIn()">
+  @if (auth.isLoggedIn()) {
+    <!-- Phones: top bar with a menu button (hidden on wide screens) -->
+    <header class="mobile-bar">
+      <a [routerLink]="auth.homeUrl()" class="brand-link"><app-logo [size]="30" /></a>
+      <button type="button" class="btn ghost icon" aria-controls="side-menu" [attr.aria-expanded]="menuOpen()"
+              [attr.aria-label]="'nav.menu' | translate" (click)="menuOpen.set(!menuOpen())">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          @if (menuOpen()) { <path d="M6 6l12 12M18 6L6 18" /> } @else { <path d="M4 7h16M4 12h16M4 17h16" /> }
+        </svg>
+      </button>
+    </header>
+
+    <!-- Wide screens: side menu. Phones: the same menu as a panel under the top bar -->
+    <aside id="side-menu" class="side" [class.open]="menuOpen()">
+      <a [routerLink]="auth.homeUrl()" class="brand-link side-brand"><app-logo /></a>
+
+      <nav [attr.aria-label]="'nav.menu' | translate">
+        @for (item of nav(); track item.link) {
+          <a [routerLink]="item.link" routerLinkActive="active" class="nav-item">
+            <span class="nav-label"><span class="nav-dot"></span>{{ item.key | translate }}</span>
+            @if (item.badge && unread.count() > 0) {
+              <span class="badge" [attr.aria-label]="'nav.unread' | translate: { n: unread.count() }">{{ unread.count() }}</span>
+            }
+          </a>
+        }
+      </nav>
+
+      <div class="side-bottom">
+        @if (auth.user(); as user) {
+          <div class="user-row">
+            <a routerLink="/profile" routerLinkActive="active" class="user-chip">
+              <!-- small round avatar, or the first letter of the username -->
+              @if (user.avatar) {
+                <img class="avatar" [src]="user.avatar" alt="" width="32" height="32" />
+              } @else {
+                <span class="avatar user-initial">{{ initial(user.username) }}</span>
+              }
+              <span class="user-name">{{ user.username }}</span>
+            </a>
+            <button type="button" class="btn ghost sm" (click)="auth.logout()">{{ 'nav.logout' | translate }}</button>
+          </div>
+        }
+        <ng-container [ngTemplateOutlet]="controls" />
+      </div>
+    </aside>
+  } @else {
+    <!-- Login / register: slim top bar -->
+    <header class="guest-bar">
+      <app-logo />
+      <div class="guest-controls"><ng-container [ngTemplateOutlet]="controls" /></div>
+    </header>
+  }
+
+  <main class="page">
+    <router-outlet />
+  </main>
+</div>

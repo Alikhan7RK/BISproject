@@ -1,107 +1,457 @@
-// Global styles and shared UI classes. Keep pages simple: use these classes.
+// Global styles and shared UI classes (design: docs/DESIGN.md).
+// Pages use ONLY these classes and CSS variables: never raw hex colours in components.
+// The theme is chosen with <html data-theme="light|dark"> (ThemeService + script in index.html).
 
-:root {
-  --primary: #1f8a4c;
-  --primary-soft: #e6f4ec;
-  --danger: #c0392b;
-  --text: #1d2420;
-  --muted: #66706a;
-  --border: #dde3df;
-  --surface: #ffffff;
-  --bg: #f6f8f7;
+// ---------- Colours ----------
+:root,
+html[data-theme='light'] {
+  --bg: #eef2ec;
+  --card: #ffffff;
+  --soft: #f1f4ef;
+  --border: #d6ded5;
+  --text: #10231a;
+  --muted: #56665d;
+  --accent: #1f6b45;
+  --accent-hover: #14492f;
+  --on-accent: #ffffff;
+  --hero: #173b2a;
+  --coach: #e3eee5;
+  --warm: #c2410c;
+  --warm-text: #b4531c;
+  --on-warm: #ffffff;
+  --warn-bg: #fdebdd;
+  --warn-text: #8a3510;
+  --water: #2f8fc4;
+  --track: #b8c6bb;
+  --sel: #e8f3ec; // selected option (AI suggestion, chosen dish)
+  --danger: #b42318; // error text
+  --shadow: 0 14px 30px -18px rgba(16, 35, 26, 0.45);
+  // dish tiles: soft tints + dark letter
+  --tint-1: #fbe7b5;
+  --tint-2: #f8d3c1;
+  --tint-3: #f6dfa6;
+  --tint-4: #d4eedd;
+  --tint-5: #e8dff5;
+  --tint-6: #d6e9f5;
+  --tint-text: #3b2a12;
 }
 
+html[data-theme='dark'] {
+  --bg: #0b1510;
+  --card: #13201a;
+  --soft: #1c2b23;
+  --border: #2a3d32;
+  --text: #e6efe9;
+  --muted: #9aab9f;
+  --accent: #7bd3a0;
+  --accent-hover: #9be2b8;
+  --on-accent: #08281a;
+  --hero: #123222;
+  --coach: #16271e;
+  --warm: #e07a3f;
+  --warm-text: #f4a66e;
+  --on-warm: #1f0d03;
+  --warn-bg: #3a2212;
+  --warn-text: #f8c9a2;
+  --water: #6cc4f0;
+  --track: #7bd3a0;
+  --sel: #16301f;
+  --danger: #ff9b8f;
+  --shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.8);
+  --tint-1: #4a3c1c;
+  --tint-2: #4a2e22;
+  --tint-3: #45391a;
+  --tint-4: #1f3d2b;
+  --tint-5: #352a48;
+  --tint-6: #1e3546;
+  --tint-text: #f4ead6;
+}
+
+// Same in both themes
+:root {
+  --saffron: #f4c77b; // hero button, protein, scanner corners
+  --on-saffron: #2a1a05;
+  --mint: #8fd9b0; // carbs
+  --rose: #e9a6c3; // fat
+  --hero-text: #f1f7f2;
+  --hero-muted: #a7d9b9;
+  --hero-soft: #cfe9d8;
+  --font-head: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-body: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+// ---------- Base ----------
 * { box-sizing: border-box; }
+
+html { color-scheme: light; }
+html[data-theme='dark'] { color-scheme: dark; }
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.45;
   color: var(--text);
   background: var(--bg);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-h1 { font-size: 26px; margin: 0 0 16px; }
-h2 { font-size: 20px; margin: 0 0 12px; }
+a { color: var(--accent); }
+a:hover { color: var(--accent-hover); }
 
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px;
-  margin-bottom: 16px;
+h1, h2, h3, .num {
+  font-family: var(--font-head);
+  letter-spacing: -0.3px;
 }
+h1 { font-size: 30px; font-weight: 800; line-height: 1.1; margin: 0; letter-spacing: -0.8px; }
+h2 { font-size: 18px; font-weight: 700; margin: 0 0 12px; }
+h3 { font-size: 15px; font-weight: 700; margin: 0; }
+.num { font-weight: 800; }
+
+button { font-family: inherit; }
+
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+// ---------- Layout helpers ----------
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+  > div { display: flex; align-items: center; gap: 12px; }
+}
+
+.stack { display: flex; flex-direction: column; gap: 18px; }
 
 .grid {
   display: grid;
-  gap: 16px;
+  gap: 18px;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
 }
 
 .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.between { justify-content: space-between; }
 .muted { color: var(--muted); }
-.error { color: var(--danger); }
+.small { font-size: 12px; }
+.error { color: var(--danger); font-weight: 600; }
+.success { color: var(--accent); font-weight: 600; }
+.over-text { color: var(--warm-text); }
 
-label { display: block; font-size: 14px; margin-bottom: 12px; }
-
-input, select, textarea {
-  display: block;
-  width: 100%;
-  margin-top: 4px;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font: inherit;
-  background: #fff;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
+// ---------- Cards and tiles ----------
+.card {
+  background: var(--card);
+  border-radius: 22px;
+  padding: 20px 22px;
+  margin-bottom: 18px;
+}
+.stack > .card, .grid > .card { margin-bottom: 0; }
+
+.lift { transition: transform 0.25s ease, box-shadow 0.25s ease; }
+.lift:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  h2 { margin: 0; }
+}
+
+// Inner tile on a card (meal rows, search results, picker rows)
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--soft);
+  border-radius: 16px;
+  padding: 10px 12px;
+  color: var(--text);
+  text-decoration: none;
+  > .grow { flex: 1; min-width: 0; }
+  & + .tile { margin-top: 8px; }
+}
+.tile-title { font-weight: 600; }
+
+// Dish tile square: tinted first letter or the dish image
+.dish-initial {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-head);
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--tint-text);
+  background: var(--tint-1);
+  object-fit: cover;
+  &.lg { width: 56px; height: 56px; font-size: 22px; border-radius: 16px; }
+}
+.tint-1 { background: var(--tint-1); }
+.tint-2 { background: var(--tint-2); }
+.tint-3 { background: var(--tint-3); }
+.tint-4 { background: var(--tint-4); }
+.tint-5 { background: var(--tint-5); }
+.tint-6 { background: var(--tint-6); }
+
+// ---------- Hero (one dark green card per page) ----------
+.hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--hero);
+  color: var(--hero-text);
+  border-radius: 28px;
+  padding: 28px 32px;
+  margin-bottom: 18px;
+  h1 { font-size: 40px; line-height: 1.05; letter-spacing: -1px; }
+  .hero-muted { color: var(--hero-muted); }
+  .hero-soft { color: var(--hero-soft); }
+}
+
+// Big faint ram's-horn (qoshqar müiz) watermark
+.ornament {
+  position: absolute;
+  right: -40px;
+  bottom: -36px;
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+// ---------- Buttons ----------
 .btn {
-  display: inline-block;
-  padding: 9px 18px;
-  border: none;
-  border-radius: 8px;
-  background: var(--primary);
-  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: var(--accent);
+  color: var(--on-accent);
   font: inherit;
+  font-weight: 700;
   cursor: pointer;
   text-decoration: none;
+  transition: filter 0.15s ease, background-color 0.15s ease;
 
-  &:disabled { opacity: 0.5; cursor: default; }
-  &.secondary { background: var(--primary-soft); color: var(--primary); }
-  &.danger { background: var(--danger); }
+  &:hover { color: var(--on-accent); filter: brightness(1.08); }
+  &:disabled { opacity: 0.5; cursor: default; filter: none; }
+
+  &.secondary { background: var(--card); color: var(--text); border-color: var(--border); font-weight: 600; }
+  &.secondary:hover { background: var(--soft); }
+  &.ghost { background: transparent; color: var(--text); font-weight: 600; }
+  &.ghost:hover { background: var(--soft); }
+  &.saffron { background: var(--saffron); color: var(--on-saffron); }
+  &.on-hero { background: rgba(255, 255, 255, 0.1); color: var(--hero-text); font-weight: 600; }
+  &.danger { background: transparent; color: var(--danger); border-color: var(--border); font-weight: 600; }
+  &.danger:hover { background: var(--warn-bg); }
+  &.sm { min-height: 34px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
+  &.block { display: flex; width: 100%; }
+  &.icon { width: 44px; padding: 0; }
 }
 
 button.link {
   background: none;
   border: none;
-  color: var(--primary);
+  padding: 0;
+  color: var(--accent);
   cursor: pointer;
   font: inherit;
+  font-weight: 600;
 }
 
-.auth-box { max-width: 380px; margin: 60px auto; }
+// ---------- Forms ----------
+label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 14px; }
+
+input, select, textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--text);
+  background: var(--card);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  &::placeholder { color: var(--muted); }
+}
+textarea { resize: vertical; }
+input[type='radio'], input[type='checkbox'] { width: auto; min-height: 0; display: inline; margin: 0; }
+input[type='file'] { padding: 8px; }
+
+// Hidden native file input, opened by a styled <label class="btn">
+.file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+// Search input with a magnifier icon
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 4px 6px 4px 16px;
+  color: var(--muted);
+  &:focus-within { border-color: var(--accent); }
+  input { margin: 0; border: 0; padding: 8px 0; background: transparent; box-shadow: none; font-size: 15px; }
+  input:focus { box-shadow: none; }
+  svg { flex: none; }
+}
+.card .search-field { background: var(--soft); border-color: transparent; }
+.card .search-field:focus-within { border-color: var(--accent); }
+
+// ---------- Chips, badges, segmented, switch ----------
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+button.chip { min-height: 44px; padding: 0 18px; font-size: 14px; cursor: pointer; border-color: var(--border); background: var(--card); color: var(--text); }
+button.chip.active, .chip.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chip.warn { background: var(--warn-bg); color: var(--warn-text); }
+.chip.accent { background: var(--sel); color: var(--accent); }
+
+.badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--warm);
+  color: var(--on-warm); // white in light, near-black in dark: keeps 4.5:1 contrast
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; flex: none; }
+
+.segmented {
+  display: flex;
+  gap: 4px;
+  background: var(--soft);
+  padding: 4px;
+  border-radius: 12px;
+  button {
+    flex: 1;
+    border: 0;
+    border-radius: 9px;
+    min-height: 34px;
+    padding: 0 10px;
+    font-weight: 600;
+    font-size: 12px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    &.active { background: var(--card); color: var(--text); font-weight: 700; }
+  }
+}
+
+// Dark mode switch: <button class="switch" role="switch"> label + .track > .knob
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  .track { width: 38px; height: 22px; border-radius: 11px; background: var(--track); position: relative; flex: none; }
+  .knob { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #ffffff; transition: left 0.2s; }
+  &[aria-checked='true'] .knob { left: 19px; }
+}
+
+// ---------- Messages, progress, avatar, table ----------
+.warn-box {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  svg { flex: none; margin-top: 1px; }
+}
 
 .progress {
-  height: 10px;
-  background: var(--primary-soft);
-  border-radius: 6px;
+  height: 8px;
+  background: var(--soft);
+  border-radius: 4px;
   overflow: hidden;
-
-  > div { height: 100%; background: var(--primary); }
-  &.over > div { background: var(--danger); }
+  > div { height: 100%; background: var(--accent); border-radius: 4px; }
+  &.over > div { background: var(--warm); }
 }
 
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
-
-// Round user photo (navbar, profile). Set width/height where it is used.
 .avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   object-fit: cover;
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-weight: 600;
+  background: var(--sel);
+  color: var(--accent);
+  font-weight: 700;
   flex-shrink: 0;
+}
+
+.table-wrap { overflow-x: auto; margin: 0 -8px; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; }
+th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--soft); white-space: nowrap; }
+th { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--soft); border-bottom: 0; }
+th:first-child { border-radius: 12px 0 0 12px; }
+th:last-child { border-radius: 0 12px 12px 0; }
+tbody tr:hover td { background: var(--soft); }
+
+// ---------- Auth pages ----------
+.auth-box { max-width: 420px; margin: 48px auto; padding: 32px; }
+.auth-box h1 { margin: 16px 0 22px; }
+
+// ---------- Motion (small and slow, off with reduced motion) ----------
+.rise { animation: rise 0.6s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.sway { transform-origin: 50% 100%; animation: sway 7s ease-in-out infinite; }
+@keyframes sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+@keyframes scan { 0%, 100% { top: 12%; } 50% { top: 84%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  .rise, .sway, .scan { animation: none !important; }
+  .lift:hover { transform: none; }
 }

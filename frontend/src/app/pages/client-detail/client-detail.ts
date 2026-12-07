@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -7,6 +7,8 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { ApiService } from '../../core/api.service';
 import { LanguageService } from '../../core/language.service';
 import { Client, Meal, Recommendation } from '../../core/models';
+import { initial, tintClass } from '../../core/ui';
+import { NumPipe } from '../../shared/num.pipe';
 
 const DAYS = 7; // how many days of meals the nutritionist sees
 
@@ -29,69 +31,97 @@ function dayKey(d: Date): string {
  */
 @Component({
   selector: 'app-client-detail',
-  imports: [FormsModule, RouterLink, TranslatePipe, DatePipe, DecimalPipe],
+  imports: [FormsModule, RouterLink, TranslatePipe, DatePipe, NumPipe],
   template: `
-    <a routerLink="/clients" class="muted">← {{ 'clients.back' | translate }}</a>
+    <a routerLink="/clients" class="btn ghost sm back">← {{ 'clients.back' | translate }}</a>
 
     @if (notFound()) {
       <p class="error">{{ 'clients.notFound' | translate }}</p>
     }
 
     @if (client(); as c) {
-      <h1 style="margin-top: 12px">{{ c.first_name || c.username }} {{ c.last_name }}</h1>
+      <div class="page-head">
+        <div>
+          @if (c.avatar) { <img class="avatar" [src]="c.avatar" alt="" style="width: 52px; height: 52px" /> }
+          @else { <span class="avatar" style="width: 52px; height: 52px; font-size: 20px">{{ initial(c.first_name || c.username) }}</span> }
+          <h1>{{ c.first_name || c.username }} {{ c.last_name }}</h1>
+        </div>
+      </div>
 
-      <div class="card">
-        <h2>{{ 'clients.lastDays' | translate: { days: days } }}</h2>
-        @for (g of groups(); track g.date.getTime()) {
-          <div style="margin-bottom: 14px">
-            <div class="row" style="justify-content: space-between; border-bottom: 1px solid var(--border)">
-              <strong>{{ g.date | date: 'dd.MM.yyyy' }}</strong>
-              <!-- daily total, red when above the client's goal -->
-              <span [class.error]="g.total > c.daily_calories">
-                {{ 'clients.total' | translate }}: <strong>{{ g.total | number: '1.0-0' }}</strong> / {{ c.daily_calories }} {{ 'common.kcal' | translate }}
-              </span>
+      <div class="detail-row">
+        <section class="card days rise">
+          <h2>{{ 'clients.lastDays' | translate: { days: days } }}</h2>
+          @for (g of groups(); track g.date.getTime()) {
+            <div class="day">
+              <div class="row between day-head">
+                <strong>{{ g.date | date: 'dd.MM.yyyy' }}</strong>
+                <!-- daily total, warm colour when above the client's goal -->
+                <span [class.over-text]="g.total > c.daily_calories">
+                  {{ 'clients.total' | translate }}: <strong>{{ g.total | num }}</strong> / {{ c.daily_calories | num }} {{ 'common.kcal' | translate }}
+                </span>
+              </div>
+              @for (m of g.meals; track m.id) {
+                <div class="tile">
+                  <span class="dish-initial" [class]="tint(m.dish_detail.id)">{{ initial(lang.localName(m.dish_detail)) }}</span>
+                  <div class="grow">
+                    <div class="tile-title">{{ lang.localName(m.dish_detail) }}</div>
+                    <div class="muted small">{{ 'mealType.' + m.meal_type | translate }} · {{ m.portion_grams | num }} {{ 'common.g' | translate }} · {{ m.eaten_at | date: 'HH:mm' }}</div>
+                  </div>
+                  <strong style="white-space: nowrap">{{ m.calories | num }} {{ 'common.kcal' | translate }}</strong>
+                </div>
+              } @empty {
+                <p class="muted small" style="margin: 4px 0">{{ 'clients.noMealsDay' | translate }}</p>
+              }
             </div>
-            @for (m of g.meals; track m.id) {
-              <div class="row" style="justify-content: space-between; padding: 4px 0">
-                <span>{{ 'mealType.' + m.meal_type | translate }} · {{ lang.localName(m.dish_detail) }} · {{ m.portion_grams }} {{ 'common.g' | translate }}</span>
-                <span class="muted">{{ m.calories | number: '1.0-0' }} {{ 'common.kcal' | translate }} · {{ m.eaten_at | date: 'HH:mm' }}</span>
+          }
+        </section>
+
+        <div class="side-col">
+          <section class="card rise">
+            <h2>{{ 'clients.writeRec' | translate }}</h2>
+            <label>{{ 'clients.recTitle' | translate }}
+              <input [(ngModel)]="title" maxlength="200" />
+            </label>
+            <label>{{ 'clients.recText' | translate }}
+              <textarea [(ngModel)]="text" rows="4"></textarea>
+            </label>
+            <button class="btn" type="button" (click)="send()" [disabled]="sending() || !title.trim() || !text.trim()">
+              {{ 'clients.send' | translate }}
+            </button>
+            @if (sent()) { <p class="success">{{ 'clients.sent' | translate }}</p> }
+            @if (sendError()) { <p class="error">{{ 'clients.sendError' | translate }}</p> }
+          </section>
+
+          <section class="card rise">
+            <h2>{{ 'clients.recList' | translate }}</h2>
+            @for (r of recommendations(); track r.id) {
+              <div class="rec">
+                <div class="row between">
+                  <strong>{{ r.title }}</strong>
+                  <span class="chip" [class.accent]="r.is_read">{{ (r.is_read ? 'clients.read' : 'clients.unread') | translate }}</span>
+                </div>
+                <span class="muted small">{{ r.created_at | date: 'dd.MM.yyyy' }}</span>
+                <p style="margin: 4px 0 0; white-space: pre-line">{{ r.text }}</p>
               </div>
             } @empty {
-              <p class="muted" style="margin: 4px 0">{{ 'clients.noMealsDay' | translate }}</p>
+              <p class="muted">{{ 'common.nothingFound' | translate }}</p>
             }
-          </div>
-        }
-      </div>
-
-      <div class="card">
-        <h2>{{ 'clients.writeRec' | translate }}</h2>
-        <label>{{ 'clients.recTitle' | translate }}
-          <input [(ngModel)]="title" maxlength="200" />
-        </label>
-        <label>{{ 'clients.recText' | translate }}
-          <textarea [(ngModel)]="text" rows="4"></textarea>
-        </label>
-        <button class="btn" type="button" (click)="send()" [disabled]="sending() || !title.trim() || !text.trim()">
-          {{ 'clients.send' | translate }}
-        </button>
-        @if (sent()) { <p style="color: var(--primary)">{{ 'clients.sent' | translate }}</p> }
-        @if (sendError()) { <p class="error">{{ 'clients.sendError' | translate }}</p> }
-      </div>
-
-      <div class="card">
-        <h2>{{ 'clients.recList' | translate }}</h2>
-        @for (r of recommendations(); track r.id) {
-          <div style="padding: 8px 0; border-bottom: 1px solid var(--border)">
-            <strong>{{ r.title }}</strong>
-            <span class="muted"> · {{ r.created_at | date: 'dd.MM.yyyy' }}
-              · {{ (r.is_read ? 'clients.read' : 'clients.unread') | translate }}</span>
-            <p style="margin: 4px 0; white-space: pre-line">{{ r.text }}</p>
-          </div>
-        } @empty {
-          <p class="muted">{{ 'common.nothingFound' | translate }}</p>
-        }
+          </section>
+        </div>
       </div>
     }
+  `,
+  styles: `
+    .back { margin-bottom: 12px; }
+    .detail-row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+    .detail-row .card { margin: 0; }
+    .days { flex: 3 1 420px; min-width: 0; }
+    .side-col { flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+    .day { margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .day-head { padding-bottom: 6px; border-bottom: 1px solid var(--soft); }
+    .tile + .tile { margin-top: 0; }
+    .rec { padding: 10px 0; border-bottom: 1px solid var(--soft); }
+    .rec:last-child { border-bottom: 0; }
   `,
 })
 export class ClientDetailPage implements OnInit {
@@ -100,6 +130,8 @@ export class ClientDetailPage implements OnInit {
   private route = inject(ActivatedRoute);
 
   readonly days = DAYS;
+  protected readonly initial = initial;
+  protected readonly tint = tintClass;
   private clientId = Number(this.route.snapshot.paramMap.get('id'));
 
   client = signal<Client | null>(null);

@@ -1,12 +1,13 @@
-import { DecimalPipe, PercentPipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 
 import { ApiService } from '../../core/api.service';
 import { LanguageService } from '../../core/language.service';
 import { Dish, MealType, Prediction } from '../../core/models';
+import { initial, tintClass } from '../../core/ui';
+import { NumPipe } from '../../shared/num.pipe';
 
 /**
  * Below this confidence the AI's best guess is NOT pre-selected: the user sees a warning
@@ -21,100 +22,232 @@ const MIN_CONFIDENCE = 0.6;
  */
 @Component({
   selector: 'app-add-meal',
-  imports: [FormsModule, TranslatePipe, DecimalPipe, PercentPipe],
+  imports: [FormsModule, RouterLink, TranslatePipe, NumPipe],
   template: `
-    <h1>{{ 'addMeal.title' | translate }}</h1>
-
-    <div class="card">
-      <h2>1. {{ 'addMeal.photo' | translate }}</h2>
-      <input type="file" accept="image/*" (change)="onFile($event)" />
-      @if (previewUrl()) {
-        <img [src]="previewUrl()" alt="meal" style="max-width: 320px; margin-top: 12px; border-radius: 12px" />
-        <div style="margin-top: 12px">
-          <button class="btn" type="button" (click)="recognize()" [disabled]="loading()">
-            {{ (loading() ? 'addMeal.recognizing' : 'addMeal.recognize') | translate }}
-          </button>
-        </div>
-      }
-      <!-- error() holds a translation key, so the message follows the selected language -->
-      @if (error()) { <p class="error">{{ error() | translate }}</p> }
+    <div class="page-head">
+      <div>
+        <a class="btn secondary icon" routerLink="/dashboard" [attr.aria-label]="'common.back' | translate">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        </a>
+        <h1>{{ 'addMeal.title' | translate }}</h1>
+      </div>
     </div>
 
-    <!-- The model always answers with one of its 20 classes, so a weak guess gets a warning instead of auto-select -->
-    @if (lowConfidence()) {
-      <div class="card" style="border-color: #e0a800; background: #fff8e1">
-        {{ 'addMeal.lowConfidence' | translate }}
-      </div>
-    }
-
-    <!-- Step 2 is shown after recognition, or when the manual search is open (e.g. the model is not ready) -->
-    @if (predictions().length || manualOpen()) {
-      <div class="card">
-        <h2>2. {{ 'addMeal.choose' | translate }}</h2>
-        @for (p of predictions(); track p.label) {
-          <label class="row">
-            <input type="radio" name="pred" style="width: auto" [disabled]="!p.dish"
-                   [checked]="selected()?.id === p.dish?.id" (change)="select(p.dish, p.confidence)" />
-            <span>
-              <strong>{{ p.dish ? lang.localName(p.dish) : p.label }}</strong>
-              — {{ p.confidence | percent: '1.0-0' }}
-              @if (p.dish) { <span class="muted">· {{ p.dish.calories }} {{ 'common.kcalPer100' | translate }}</span> }
-              @else { <span class="muted">· {{ 'addMeal.notInCatalog' | translate }}</span> }
-            </span>
-          </label>
-        }
-
-        <!-- Always visible: the user can overrule the AI even when it is confident (plov -> "pizza 98%") -->
-        <button class="btn secondary" type="button" (click)="openManual()">
-          {{ 'addMeal.chooseManually' | translate }}
-        </button>
-
-        @if (manualOpen()) {
-          <label style="margin-top: 12px">{{ 'addMeal.searchDish' | translate }}
-            <input type="search" [(ngModel)]="query" (ngModelChange)="searchDishes()"
-                   [placeholder]="'common.searchPlaceholder' | translate" />
-          </label>
-          @for (d of results(); track d.id) {
-            <div class="row" style="margin-bottom: 8px">
-              <button class="btn secondary" type="button" (click)="select(d, null)">
-                {{ lang.localName(d) }}
-              </button>
-              <span class="muted">{{ d.calories }} {{ 'common.kcalPer100' | translate }}</span>
+    <div class="add-grid">
+      <!-- 1. Photo: dark green scanner frame with saffron corners -->
+      <section class="add-col rise" [attr.aria-label]="'addMeal.photo' | translate">
+        <div class="scanner">
+          <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+          @if (cameraOn()) {
+            <!-- Live camera inside the frame. srcObject = the MediaStream from getUserMedia -->
+            <video #cameraVideo class="preview" [class.mirror]="facing() === 'user'" [srcObject]="stream()"
+                   autoplay playsinline muted [attr.aria-label]="'addMeal.cameraPreview' | translate"></video>
+            @if (!stream()) { <span class="scanner-hint">{{ 'addMeal.cameraStarting' | translate }}</span> }
+            <div class="cam-bar">
+              <button type="button" class="btn on-hero sm" (click)="stopCamera()">{{ 'common.cancel' | translate }}</button>
+              <button type="button" class="shutter" [disabled]="!stream()" [attr.aria-label]="'addMeal.capture' | translate"
+                      [title]="'addMeal.capture' | translate" (click)="capture()"><span></span></button>
+              @if (canSwitch()) {
+                <button type="button" class="btn on-hero sm" (click)="switchCamera()">{{ 'addMeal.switchCamera' | translate }}</button>
+              } @else { <span class="cam-spacer"></span> }
             </div>
-          } @empty {
-            <p class="muted">{{ 'common.nothingFound' | translate }}</p>
+          } @else if (previewUrl()) {
+            <img [src]="previewUrl()" alt="" class="preview" />
+          } @else {
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 8" /></svg>
+            <span class="scanner-hint">{{ 'addMeal.photo' | translate }}</span>
           }
-        }
-      </div>
-    }
+          <!-- the scan line exists only while the AI is working, and stays inside the frame (overflow: hidden) -->
+          @if (loading()) { <span class="scan-line"></span> }
+        </div>
 
-    @if (selected(); as dish) {
-      <div class="card">
-        <h2>3. {{ 'addMeal.confirm' | translate }}</h2>
-        <div class="grid">
-          <label>{{ 'addMeal.portion' | translate }}
-            <input type="number" min="10" step="10" [(ngModel)]="portion" />
+        <div class="row">
+          <!-- the label opens the hidden file input, so it looks like a normal button -->
+          <label class="btn secondary file-btn">
+            <input class="file-input" type="file" accept="image/*" (change)="onFile($event)" />
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 8" /></svg>
+            {{ (previewUrl() ? 'addMeal.changePhoto' : 'addMeal.choosePhoto') | translate }}
           </label>
-          <label>{{ 'addMeal.mealType' | translate }}
-            <select [(ngModel)]="mealType">
-              @for (t of mealTypes; track t) { <option [value]="t">{{ 'mealType.' + t | translate }}</option> }
-            </select>
+          <!-- Camera in the page (getUserMedia): laptops and phones -->
+          <button type="button" class="btn secondary file-btn" (click)="startCamera()" [disabled]="cameraOn()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+            {{ 'addMeal.takePhoto' | translate }}
+          </button>
+          <!-- Phones only: the native camera app via capture="environment" (hidden on desktop by CSS) -->
+          <label class="btn secondary file-btn phone-only">
+            <input class="file-input" type="file" accept="image/*" capture="environment" (change)="onFile($event)" />
+            {{ 'addMeal.phoneCamera' | translate }}
           </label>
         </div>
-        <p>
-          {{ lang.localName(dish) }}: <strong>{{ +dish.calories * portion / 100 | number: '1.0-0' }} {{ 'common.kcal' | translate }}</strong>
-        </p>
-        <button class="btn" type="button" (click)="save()" [disabled]="saving()">{{ 'common.save' | translate }}</button>
-      </div>
-    }
+        @if (previewUrl() && !cameraOn()) {
+          <div class="row">
+            <button class="btn grow-btn" type="button" (click)="recognize()" [disabled]="loading()">
+              {{ (loading() ? 'addMeal.recognizing' : 'addMeal.recognize') | translate }}
+            </button>
+          </div>
+        }
+        @if (cameraError()) {
+          <div class="warn-box" role="alert">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></svg>
+            <span>{{ cameraError() | translate }}</span>
+          </div>
+        }
+        <!-- Always available: the user can overrule the AI even when it is confident (plov -> "pizza 98%") -->
+        <button class="btn secondary block" type="button" (click)="openManual()">{{ 'addMeal.chooseManually' | translate }}</button>
+
+        <!-- error() holds a translation key, so the message follows the selected language -->
+        @if (error()) {
+          <div class="warn-box" role="alert">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></svg>
+            <span>{{ error() | translate }}</span>
+          </div>
+        }
+      </section>
+
+      <section class="add-col">
+        <!-- The model always answers with one of its classes, so a weak guess gets a warning instead of auto-select -->
+        @if (lowConfidence()) {
+          <div class="warn-box rise" role="status">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></svg>
+            <span>{{ 'addMeal.lowConfidence' | translate }}</span>
+          </div>
+        }
+
+        <!-- 2. AI suggestions (top 3) -->
+        @if (predictions().length) {
+          <div class="card rise">
+            <div class="card-head">
+              <h2>{{ 'addMeal.suggestions' | translate }}</h2>
+              <span class="muted small">{{ 'addMeal.choose' | translate }}</span>
+            </div>
+            @for (p of predictions(); track p.label) {
+              <button type="button" class="pred" [class.on]="!!p.dish && selected()?.id === p.dish.id"
+                      [disabled]="!p.dish" [attr.aria-pressed]="!!p.dish && selected()?.id === p.dish.id"
+                      (click)="select(p.dish, p.confidence)">
+                <span class="row between">
+                  <strong>{{ p.dish ? lang.localName(p.dish) : p.label }}</strong>
+                  <strong>{{ p.confidence * 100 | num }}%</strong>
+                </span>
+                <span class="pred-bar"><span [style.width.%]="p.confidence * 100"></span></span>
+                @if (p.dish) { <span class="muted small">{{ p.dish.calories | num }} {{ 'common.kcalPer100' | translate }}</span> }
+                @else { <span class="muted small">{{ 'addMeal.notInCatalog' | translate }}</span> }
+              </button>
+            }
+          </div>
+        }
+
+        <!-- Manual choice from the catalog (also when the model is not ready) -->
+        @if (manualOpen()) {
+          <div class="card rise">
+            <h2>{{ 'addMeal.searchDish' | translate }}</h2>
+            <label class="search-field">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+              <span class="sr-only">{{ 'addMeal.searchDish' | translate }}</span>
+              <input type="search" [(ngModel)]="query" (ngModelChange)="searchDishes()" [placeholder]="'common.searchPlaceholder' | translate" />
+            </label>
+            <div class="results">
+              @for (d of results(); track d.id) {
+                <button type="button" class="tile pick" [class.on]="selected()?.id === d.id" (click)="select(d, null)">
+                  <span class="dish-initial" [class]="tint(d.id)">{{ initial(lang.localName(d)) }}</span>
+                  <span class="grow tile-title">{{ lang.localName(d) }}</span>
+                  <span class="muted small">{{ d.calories | num }} {{ 'common.kcalPer100' | translate }}</span>
+                </button>
+              } @empty {
+                <p class="muted">{{ 'common.nothingFound' | translate }}</p>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- 3. Confirm: meal type, portion, live nutrients, save -->
+        @if (selected(); as dish) {
+          <div class="card rise">
+            <h2>{{ 'addMeal.confirm' | translate }}: {{ lang.localName(dish) }}</h2>
+            <div class="chips" role="group" [attr.aria-label]="'addMeal.mealType' | translate">
+              @for (t of mealTypes; track t) {
+                <button type="button" class="chip" [class.active]="mealType === t" [attr.aria-pressed]="mealType === t" (click)="mealType = t">
+                  {{ 'mealType.' + t | translate }}
+                </button>
+              }
+            </div>
+
+            <div class="portion">
+              <span class="portion-label">{{ 'addMeal.portion' | translate }}</span>
+              <div class="row">
+                <button type="button" class="btn secondary icon" [attr.aria-label]="'addMeal.less' | translate" (click)="changePortion(-10)">−</button>
+                <input type="number" min="10" step="10" [(ngModel)]="portion" [attr.aria-label]="'addMeal.portion' | translate" />
+                <button type="button" class="btn secondary icon" [attr.aria-label]="'addMeal.more' | translate" (click)="changePortion(10)">+</button>
+              </div>
+            </div>
+
+            <div class="nutri">
+              <div><span class="num">{{ +dish.calories * portion / 100 | num }}</span><span class="muted small">{{ 'common.kcal' | translate }}</span></div>
+              <div><span class="num">{{ +dish.protein * portion / 100 | num }} {{ 'common.g' | translate }}</span><span class="muted small">{{ 'nutrients.protein' | translate }}</span></div>
+              <div><span class="num">{{ +dish.fat * portion / 100 | num }} {{ 'common.g' | translate }}</span><span class="muted small">{{ 'nutrients.fat' | translate }}</span></div>
+              <div><span class="num">{{ +dish.carbs * portion / 100 | num }} {{ 'common.g' | translate }}</span><span class="muted small">{{ 'nutrients.carbs' | translate }}</span></div>
+            </div>
+
+            <button class="btn block" type="button" (click)="save()" [disabled]="saving()">{{ 'common.save' | translate }}</button>
+          </div>
+        }
+      </section>
+    </div>
+  `,
+  styles: `
+    .add-grid { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+    .add-col { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+    .add-col .card, .add-col .warn-box { margin: 0; }
+    .scanner { position: relative; overflow: hidden; aspect-ratio: 4 / 3; border-radius: 26px; background: var(--hero); color: var(--hero-soft);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+    .scanner-hint { font-weight: 600; padding: 0 60px; text-align: center; }
+    .preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .corner { position: absolute; z-index: 1; width: 34px; height: 34px; border: 0 solid var(--saffron); }
+    .corner.tl { left: 22px; top: 22px; border-left-width: 3px; border-top-width: 3px; border-radius: 12px 0 0 0; }
+    .corner.tr { right: 22px; top: 22px; border-right-width: 3px; border-top-width: 3px; border-radius: 0 12px 0 0; }
+    .corner.bl { left: 22px; bottom: 22px; border-left-width: 3px; border-bottom-width: 3px; border-radius: 0 0 0 12px; }
+    .corner.br { right: 22px; bottom: 22px; border-right-width: 3px; border-bottom-width: 3px; border-radius: 0 0 12px 0; }
+    .scan-line { position: absolute; z-index: 1; left: 40px; right: 40px; top: 50%; height: 2px; border-radius: 1px; background: var(--saffron); opacity: 0.8; }
+    .scan-line { animation: scan-move 3.2s ease-in-out infinite; }
+    @keyframes scan-move { 0%, 100% { top: 12%; } 50% { top: 84%; } }
+    @media (prefers-reduced-motion: reduce) { .scan-line { animation: none; } }
+    .mirror { transform: scaleX(-1); } /* front camera looks like a mirror */
+    .cam-bar { position: absolute; z-index: 2; left: 0; right: 0; bottom: 18px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; gap: 10px; }
+    .cam-spacer { width: 60px; }
+    .shutter { width: 68px; height: 68px; flex: none; border-radius: 50%; border: 4px solid var(--hero-text); background: transparent; padding: 4px; cursor: pointer; }
+    .shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--saffron); }
+    .shutter:disabled { opacity: 0.5; cursor: default; }
+    .phone-only { display: none; }
+    @media (hover: none) and (pointer: coarse) { .phone-only { display: inline-flex; } }
+    .file-btn { flex: 1; margin: 0; color: var(--text); font-size: 14px; }
+    .grow-btn { flex: 1; }
+    .file-btn { flex: 1 1 150px; }
+    .pred { display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px;
+      border-radius: 14px; border: 2px solid var(--border); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+    .pred.on { border-color: var(--accent); background: var(--sel); }
+    .pred:disabled { cursor: default; opacity: 0.6; }
+    .pred-bar { display: block; height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+    .pred-bar > span { display: block; height: 100%; background: var(--accent); }
+    .results { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+    .pick { width: 100%; border: 2px solid transparent; font: inherit; text-align: left; cursor: pointer; }
+    .pick.on { border-color: var(--accent); background: var(--sel); }
+    .tile + .tile { margin-top: 0; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .portion { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .portion-label { font-weight: 700; }
+    .portion input { width: 90px; margin: 0; text-align: center; font-size: 18px; font-weight: 800; }
+    .nutri { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .nutri > div { background: var(--soft); border-radius: 12px; padding: 10px 6px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
+    .nutri .num { font-size: 18px; }
   `,
 })
-export class AddMealPage {
+export class AddMealPage implements OnDestroy {
   protected lang = inject(LanguageService);
   private api = inject(ApiService);
   private router = inject(Router);
 
   readonly mealTypes: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+  protected readonly initial = initial;
+  protected readonly tint = tintClass;
 
   file: File | null = null;
   previewUrl = signal<string | null>(null);
@@ -133,8 +266,23 @@ export class AddMealPage {
   query = '';
   results = signal<Dish[]>([]);
 
+  // Camera (getUserMedia) state
+  cameraOn = signal(false); // the camera panel is shown in the frame
+  stream = signal<MediaStream | null>(null); // null while the browser is still starting the camera
+  facing = signal<'environment' | 'user'>('environment'); // back camera first (phones)
+  canSwitch = signal(false); // more than one camera -> "Switch camera"
+  cameraError = signal(''); // translation key ('' = no error)
+  private video = viewChild<ElementRef<HTMLVideoElement>>('cameraVideo');
+  private destroyed = false;
+
   onFile(event: Event): void {
-    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    this.setPhoto((event.target as HTMLInputElement).files?.[0] ?? null);
+  }
+
+  /** Same path for an uploaded file and a camera shot: preview, then Recognize, then save with the photo. */
+  private setPhoto(file: File | null): void {
+    this.stopCamera();
+    this.cameraError.set('');
     this.file = file;
     // A new photo starts everything from scratch
     this.predictions.set([]);
@@ -195,6 +343,86 @@ export class AddMealPage {
       // Ignore a slow answer if the user has typed something else since then
       if (term === this.query) this.results.set(page.results);
     });
+  }
+
+  /** The − / + buttons next to the portion (never below 10 g). */
+  changePortion(delta: number): void {
+    this.portion = Math.max(10, (Number(this.portion) || 0) + delta);
+  }
+
+  // ---------- Camera ----------
+
+  /** Opens the camera inside the scanner frame. Upload keeps working if this fails. */
+  startCamera(): void {
+    this.cameraError.set('');
+    // mediaDevices only exists on HTTPS or http://localhost (browser security rule)
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.cameraError.set('addMeal.cameraUnsupported');
+      return;
+    }
+    this.cameraOn.set(true);
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: this.facing() }, audio: false })
+      .then((stream) => {
+        // The user may have left the page or pressed Cancel while the browser was asking
+        if (this.destroyed || !this.cameraOn()) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        this.stream.set(stream);
+        // Device labels/count are only known after permission was given
+        navigator.mediaDevices.enumerateDevices().then((devices) => {
+          this.canSwitch.set(devices.filter((d) => d.kind === 'videoinput').length > 1);
+        }).catch(() => {});
+      })
+      .catch((err: DOMException) => {
+        this.cameraOn.set(false);
+        if (err.name === 'NotAllowedError' || err.name === 'SecurityError') this.cameraError.set('addMeal.cameraDenied');
+        else if (err.name === 'NotFoundError' || err.name === 'OverconstrainedError') this.cameraError.set('addMeal.cameraNotFound');
+        else this.cameraError.set('addMeal.cameraFailed');
+      });
+  }
+
+  /** Front <-> back camera: stop the current stream and start again with the other one. */
+  switchCamera(): void {
+    this.facing.set(this.facing() === 'environment' ? 'user' : 'environment');
+    this.stopCamera();
+    this.startCamera();
+  }
+
+  /** Draws the current video frame on a canvas -> JPEG file -> the normal photo flow. */
+  capture(): void {
+    const video = this.video()?.nativeElement;
+    if (!video || !video.videoWidth) return; // the camera has not sent a frame yet
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d')?.drawImage(video, 0, 0); // full-size, not mirrored
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          this.stopCamera();
+          this.cameraError.set('addMeal.cameraFailed');
+          return;
+        }
+        const file = new File([blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' });
+        this.setPhoto(file); // also stops the camera
+      },
+      'image/jpeg',
+      0.9,
+    );
+  }
+
+  /** Always switch the camera off (Cancel, after a shot, a new upload, leaving the page). */
+  stopCamera(): void {
+    this.stream()?.getTracks().forEach((t) => t.stop()); // turns off the camera light
+    this.stream.set(null);
+    this.cameraOn.set(false);
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.stopCamera();
   }
 
   save(): void {

@@ -17,22 +17,29 @@ const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB, same limit as the backend
   selector: 'app-profile',
   imports: [FormsModule, TranslatePipe],
   template: `
-    <h1>{{ 'nav.profile' | translate }}</h1>
+    <div class="page-head"><h1>{{ 'nav.profile' | translate }}</h1></div>
 
     @if (auth.user(); as u) {
-      <div class="card">
-        <div class="row" style="margin-bottom: 16px">
+      <div class="card rise">
+        <div class="row head">
           @if (avatarUrl(); as url) {
             <img class="avatar" [src]="url" alt="" style="width: 72px; height: 72px" />
           } @else {
             <span class="avatar" style="width: 72px; height: 72px; font-size: 28px">{{ u.username[0].toUpperCase() }}</span>
           }
-          <div>
-            <p style="margin: 0"><strong>{{ u.username }}</strong> · {{ 'role.' + u.role | translate }}</p>
-            <label style="margin: 8px 0 0">{{ 'profile.avatar' | translate }}
-              <input type="file" accept="image/*" (change)="onAvatar($event)" />
-            </label>
-            <span class="muted" style="font-size: 13px">{{ 'profile.avatarHint' | translate }}</span>
+          <div class="stack-sm">
+            <div class="row" style="gap: 8px">
+              <strong class="name">{{ u.username }}</strong>
+              <span class="chip accent">{{ 'role.' + u.role | translate }}</span>
+            </div>
+            <div class="row" style="gap: 10px">
+              <!-- the label opens the hidden file input -->
+              <label class="btn secondary sm photo-btn">
+                <input class="file-input" type="file" accept="image/*" (change)="onAvatar($event)" />
+                {{ 'profile.avatar' | translate }}
+              </label>
+              <span class="muted small">{{ 'profile.avatarHint' | translate }}</span>
+            </div>
           </div>
         </div>
 
@@ -48,23 +55,26 @@ const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB, same limit as the backend
         </div>
         <label>{{ 'profile.bio' | translate }}<textarea [(ngModel)]="form.bio" rows="3"></textarea></label>
 
-        <button class="btn" type="button" (click)="saveProfile()" [disabled]="savingProfile()">
-          {{ 'common.save' | translate }}
-        </button>
-        @if (profileSaved()) { <span class="muted"> ✓ {{ 'common.saved' | translate }}</span> }
+        <div class="row">
+          <button class="btn" type="button" (click)="saveProfile()" [disabled]="savingProfile()">
+            {{ 'common.save' | translate }}
+          </button>
+          @if (profileSaved()) { <span class="success">✓ {{ 'common.saved' | translate }}</span> }
+        </div>
         @if (profileError()) { <p class="error">{{ profileError() | translate }}</p> }
       </div>
 
       <!-- Choosing a nutritionist: regular users only -->
       @if (!auth.isNutritionist()) {
-        <div class="card">
+        <div class="card rise">
           <h2>{{ 'profile.myNutritionist' | translate }}</h2>
           @if (u.nutritionist_detail; as n) {
-            <div class="row">
-              @if (n.avatar) { <img class="avatar" [src]="n.avatar" alt="" style="width: 40px; height: 40px" /> }
-              <div>
-                <strong>{{ fullName(n) }}</strong>
-                @if (n.bio) { <div class="muted">{{ n.bio }}</div> }
+            <div class="tile">
+              @if (n.avatar) { <img class="avatar" [src]="n.avatar" alt="" style="width: 42px; height: 42px" /> }
+              @else { <span class="avatar" style="width: 42px; height: 42px">{{ (n.first_name || n.username)[0].toUpperCase() }}</span> }
+              <div class="grow">
+                <div class="tile-title">{{ fullName(n) }}</div>
+                @if (n.bio) { <div class="muted small">{{ n.bio }}</div> }
               </div>
             </div>
           } @else {
@@ -75,23 +85,27 @@ const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB, same limit as the backend
               {{ (u.nutritionist ? 'profile.change' : 'profile.chooseNutritionist') | translate }}
             </button>
           } @else {
-            <label style="margin-top: 12px">{{ 'profile.searchNutritionist' | translate }}
+            <label class="search-field" style="margin-top: 12px">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+              <span class="sr-only">{{ 'profile.searchNutritionist' | translate }}</span>
               <input type="search" [(ngModel)]="query" (ngModelChange)="searchNutritionists()"
-                     [placeholder]="'common.searchPlaceholder' | translate" />
+                     [placeholder]="'profile.searchNutritionist' | translate" />
             </label>
-            @for (n of nutritionists(); track n.id) {
-              <div class="row" style="justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border)">
-                <div>
-                  <strong>{{ fullName(n) }}</strong>
-                  @if (n.bio) { <div class="muted">{{ n.bio }}</div> }
+            <div class="picker">
+              @for (n of nutritionists(); track n.id) {
+                <div class="tile">
+                  <div class="grow">
+                    <div class="tile-title">{{ fullName(n) }}</div>
+                    @if (n.bio) { <div class="muted small">{{ n.bio }}</div> }
+                  </div>
+                  <button class="btn sm" type="button" (click)="chooseNutritionist(n)" [disabled]="n.id === u.nutritionist">
+                    {{ 'profile.choose' | translate }}
+                  </button>
                 </div>
-                <button class="btn" type="button" (click)="chooseNutritionist(n)" [disabled]="n.id === u.nutritionist">
-                  {{ 'profile.choose' | translate }}
-                </button>
-              </div>
-            } @empty {
-              <p class="muted">{{ 'common.nothingFound' | translate }}</p>
-            }
+              } @empty {
+                <p class="muted">{{ 'common.nothingFound' | translate }}</p>
+              }
+            </div>
           }
           @if (nutritionistError()) { <p class="error">{{ 'profile.saveError' | translate }}</p> }
         </div>
@@ -99,7 +113,7 @@ const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB, same limit as the backend
     }
 
     @if (goal(); as g) {
-      <div class="card">
+      <div class="card rise">
         <h2>{{ 'profile.goal' | translate }}</h2>
         <div class="grid">
           <label>{{ 'profile.goalType' | translate }}
@@ -114,10 +128,20 @@ const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB, same limit as the backend
           <label>{{ 'nutrients.fat' | translate }}, {{ 'common.g' | translate }}<input type="number" [(ngModel)]="g.daily_fat" /></label>
           <label>{{ 'nutrients.carbs' | translate }}, {{ 'common.g' | translate }}<input type="number" [(ngModel)]="g.daily_carbs" /></label>
         </div>
-        <button class="btn" type="button" (click)="save(g)">{{ 'common.save' | translate }}</button>
-        @if (saved()) { <span class="muted"> ✓ {{ 'common.saved' | translate }}</span> }
+        <div class="row">
+          <button class="btn" type="button" (click)="save(g)">{{ 'common.save' | translate }}</button>
+          @if (saved()) { <span class="success">✓ {{ 'common.saved' | translate }}</span> }
+        </div>
       </div>
     }
+  `,
+  styles: `
+    .head { margin-bottom: 20px; gap: 16px; flex-wrap: nowrap; }
+    .stack-sm { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .name { font-family: var(--font-head); font-size: 22px; font-weight: 800; }
+    .photo-btn { margin: 0; color: var(--text); }
+    .picker { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .picker .tile + .tile { margin-top: 0; }
   `,
 })
 export class ProfilePage implements OnInit {

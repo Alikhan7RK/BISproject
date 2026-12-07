@@ -1,64 +1,133 @@
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  flex-wrap: wrap;
-  padding: 12px 24px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+// App shell: side menu on wide screens, top bar + menu panel on phones (< 900px).
+// Keep this file small (component style budget 4 kB); shared classes live in styles.scss.
+
+.shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100vh;
+  &.guest { display: block; }
 }
 
-.brand {
-  font-weight: 700;
-  font-size: 20px;
-  color: var(--primary);
+.brand-link { text-decoration: none; display: inline-flex; }
+
+.side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 26px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.side-brand { padding: 0 10px 24px; }
+
+nav { display: flex; flex-direction: column; gap: 3px; }
+
+.nav-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 12px;
+  min-height: 42px;
+  border-radius: 12px;
   text-decoration: none;
-}
+  font-weight: 600;
+  color: var(--muted);
 
-nav {
+  &:hover { color: var(--text); background: color-mix(in srgb, var(--card) 55%, transparent); }
+  // active page = white card + small green dot
+  &.active { color: var(--text); background: var(--card); }
+  &.active .nav-dot { background: var(--accent); }
+}
+.nav-label { display: flex; align-items: center; gap: 10px; }
+.nav-dot { width: 6px; height: 6px; border-radius: 3px; background: transparent; }
+
+.side-bottom {
+  margin-top: auto;
+  padding: 18px 8px 0;
   display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-
-  a {
-    padding: 6px 12px;
-    border-radius: 8px;
-    color: var(--text);
-    text-decoration: none;
-
-    &.active,
-    &:hover {
-      background: var(--primary-soft);
-      color: var(--primary);
-    }
-  }
+  flex-direction: column;
+  gap: 12px;
 }
 
-.right {
-  margin-left: auto;
+.user-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.user-chip {
   display: flex;
   align-items: center;
-  gap: 16px;
-}
-
-.langs button {
-  border: 1px solid var(--border);
-  background: transparent;
-  padding: 4px 8px;
-  cursor: pointer;
-
-  &:first-child { border-radius: 6px 0 0 6px; }
-  &:last-child { border-radius: 0 6px 6px 0; }
-  &.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-}
-
-.user {
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px 0 4px;
+  border-radius: 12px;
   color: var(--text);
+  text-decoration: none;
   font-weight: 600;
+  &.active, &:hover { background: var(--card); color: var(--text); }
+  .avatar { width: 32px; height: 32px; }
 }
+.user-initial { font-size: 13px; background: var(--accent); color: var(--on-accent); } // visible circle on the sage menu in both themes
+.user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .page {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 24px 16px;
+  min-width: 0;
+  width: 100%;
+  max-width: 1320px; // wide screens: centred column instead of sticking to the left
+  margin-inline: auto;
+  padding: 24px 28px 48px;
+}
+
+.mobile-bar { display: none; }
+
+// Login / register
+.guest-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 18px 28px;
+}
+.guest-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  .switch { width: auto; }
+}
+.guest .page { margin: 0 auto; padding: 0 16px 48px; }
+
+// ---------- Phones ----------
+@media (max-width: 899px) {
+  .shell { display: block; }
+
+  .mobile-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .side {
+    display: none;
+    position: fixed;
+    top: 65px;
+    left: 0;
+    right: 0;
+    z-index: 19;
+    height: auto;
+    max-height: calc(100vh - 65px);
+    padding: 12px 16px 20px;
+    background: var(--bg);
+    box-shadow: var(--shadow);
+    &.open { display: flex; }
+  }
+  .side-brand { display: none; }
+
+  .page { padding: 18px 16px 40px; }
+  .guest-bar { padding: 14px 16px; }
 }

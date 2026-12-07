@@ -5,12 +5,14 @@ import { TranslatePipe } from '@ngx-translate/core';
 
 import { AuthService } from '../../core/auth.service';
 import { LanguageService } from '../../core/language.service';
+import { Logo } from '../../shared/logo';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, RouterLink, TranslatePipe],
+  imports: [FormsModule, RouterLink, TranslatePipe, Logo],
   template: `
-    <div class="card auth-box">
+    <div class="card auth-box rise">
+      <app-logo [size]="48" [showName]="false" />
       <h1>{{ 'auth.loginTitle' | translate }}</h1>
       <form (ngSubmit)="submit()">
         <label>{{ 'auth.username' | translate }}
@@ -20,9 +22,9 @@ import { LanguageService } from '../../core/language.service';
           <input name="password" type="password" [(ngModel)]="password" required autocomplete="current-password" />
         </label>
         @if (error()) { <p class="error">{{ 'auth.loginError' | translate }}</p> }
-        <button class="btn" type="submit" [disabled]="loading()">{{ 'auth.login' | translate }}</button>
+        <button class="btn block" type="submit" [disabled]="loading()">{{ 'auth.login' | translate }}</button>
       </form>
-      <p class="muted">{{ 'auth.noAccount' | translate }} <a routerLink="/register">{{ 'auth.register' | translate }}</a></p>
+      <p class="muted" style="margin: 18px 0 0; text-align: center">{{ 'auth.noAccount' | translate }} <a routerLink="/register">{{ 'auth.register' | translate }}</a></p>
     </div>
   `,
 })
