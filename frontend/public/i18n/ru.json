@@ -8,7 +8,11 @@
     "clients": "Мои клиенты",
     "search": "Поиск",
     "profile": "Профиль",
-    "logout": "Выйти"
+    "logout": "Выйти",
+    "menu": "Меню",
+    "darkMode": "Тёмная тема",
+    "language": "Язык",
+    "unread": "Непрочитанных: {{n}}"
   },
   "auth": {
     "loginTitle": "Вход в NutriScan",
@@ -19,7 +23,8 @@
     "register": "Зарегистрироваться",
     "loginError": "Неверный логин или пароль",
     "noAccount": "Нет аккаунта?",
-    "haveAccount": "Уже есть аккаунт?"
+    "haveAccount": "Уже есть аккаунт?",
+    "registerError": "Не удалось создать аккаунт"
   },
   "dashboard": {
     "hello": "Привет, {{name}}!",
@@ -38,7 +43,19 @@
       "fri": "Пт",
       "sat": "Сб",
       "sun": "Вс"
-    }
+    },
+    "goodMorning": "Доброе утро, {{name}}",
+    "goodAfternoon": "Добрый день, {{name}}",
+    "goodEvening": "Добрый вечер, {{name}}",
+    "kcalLeft": "Сегодня осталось {{n}} ккал.",
+    "kcalOver": "Сегодня цель превышена на {{n}} ккал.",
+    "ofGoal": "из {{goal}} ккал",
+    "snapMeal": "Сфотографировать еду",
+    "todaysPlate": "Сегодня на тарелке",
+    "mealsCount": "{{n}} из 4 приёмов",
+    "manual": "выбрано вручную",
+    "addMealType": "Добавить: {{type}}",
+    "ringLabel": "Съедено {{eaten}} из {{goal}} ккал"
   },
   "nutrients": {
     "protein": "Белки",
@@ -65,7 +82,22 @@
     "chooseManually": "Не то? Выберите вручную",
     "searchDish": "Поиск блюда в каталоге",
     "modelNotReady": "ИИ-модель не готова — выберите блюдо вручную",
-    "recognizeFailed": "Не удалось распознать фото — выберите блюдо вручную"
+    "recognizeFailed": "Не удалось распознать фото — выберите блюдо вручную",
+    "choosePhoto": "Выбрать фото",
+    "changePhoto": "Другое фото",
+    "suggestions": "Варианты ИИ",
+    "less": "Меньше",
+    "more": "Больше",
+    "takePhoto": "Сделать фото",
+    "phoneCamera": "Камера телефона",
+    "capture": "Снять",
+    "switchCamera": "Сменить камеру",
+    "cameraPreview": "Изображение с камеры",
+    "cameraStarting": "Включаем камеру…",
+    "cameraDenied": "Доступ к камере запрещён. Разрешите его в настройках браузера или загрузите фото.",
+    "cameraNotFound": "На этом устройстве не найдена камера. Загрузите фото.",
+    "cameraUnsupported": "Камера здесь недоступна (нужен HTTPS или localhost). Загрузите фото.",
+    "cameraFailed": "Не удалось включить камеру. Загрузите фото."
   },
   "common": {
     "save": "Сохранить",
@@ -75,7 +107,10 @@
     "nothingFound": "Ничего не найдено",
     "kcal": "ккал",
     "kcalPer100": "ккал / 100 г",
-    "g": "г"
+    "g": "г",
+    "back": "Назад",
+    "loading": "Загрузка…",
+    "cancel": "Отмена"
   },
   "dishes": {
     "allCategories": "Все категории"
@@ -86,7 +121,8 @@
   },
   "history": {
     "date": "Дата",
-    "dish": "Блюдо"
+    "dish": "Блюдо",
+    "ai": "ИИ"
   },
   "role": {
     "user": "Пользователь",

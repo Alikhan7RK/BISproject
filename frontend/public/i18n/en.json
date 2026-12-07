@@ -8,7 +8,11 @@
     "clients": "My clients",
     "search": "Search",
     "profile": "Profile",
-    "logout": "Log out"
+    "logout": "Log out",
+    "menu": "Menu",
+    "darkMode": "Dark mode",
+    "language": "Language",
+    "unread": "{{n}} unread"
   },
   "auth": {
     "loginTitle": "Log in to NutriScan",
@@ -19,7 +23,8 @@
     "register": "Sign up",
     "loginError": "Wrong username or password",
     "noAccount": "No account?",
-    "haveAccount": "Already have an account?"
+    "haveAccount": "Already have an account?",
+    "registerError": "Could not create the account"
   },
   "dashboard": {
     "hello": "Hello, {{name}}!",
@@ -38,7 +43,19 @@
       "fri": "Fri",
       "sat": "Sat",
       "sun": "Sun"
-    }
+    },
+    "goodMorning": "Good morning, {{name}}",
+    "goodAfternoon": "Good afternoon, {{name}}",
+    "goodEvening": "Good evening, {{name}}",
+    "kcalLeft": "{{n}} kcal left today.",
+    "kcalOver": "{{n}} kcal over your goal today.",
+    "ofGoal": "of {{goal}} kcal",
+    "snapMeal": "Snap a meal",
+    "todaysPlate": "Today's plate",
+    "mealsCount": "{{n}} of 4 meals",
+    "manual": "chosen manually",
+    "addMealType": "Add {{type}}",
+    "ringLabel": "{{eaten}} of {{goal}} kcal eaten"
   },
   "nutrients": {
     "protein": "Protein",
@@ -65,7 +82,22 @@
     "chooseManually": "Not right? Choose manually",
     "searchDish": "Search the dish catalog",
     "modelNotReady": "AI model is not ready — choose the dish manually",
-    "recognizeFailed": "Could not recognize the photo — choose the dish manually"
+    "recognizeFailed": "Could not recognize the photo — choose the dish manually",
+    "choosePhoto": "Choose a photo",
+    "changePhoto": "Upload another",
+    "suggestions": "AI suggestions",
+    "less": "Less",
+    "more": "More",
+    "takePhoto": "Take a photo",
+    "phoneCamera": "Phone camera",
+    "capture": "Capture",
+    "switchCamera": "Switch camera",
+    "cameraPreview": "Camera preview",
+    "cameraStarting": "Starting the camera…",
+    "cameraDenied": "Camera access was denied. Allow it in the browser settings, or upload a photo instead.",
+    "cameraNotFound": "No camera found on this device. Upload a photo instead.",
+    "cameraUnsupported": "The camera is not available here (it needs HTTPS or localhost). Upload a photo instead.",
+    "cameraFailed": "Could not start the camera. Upload a photo instead."
   },
   "common": {
     "save": "Save",
@@ -75,7 +107,10 @@
     "nothingFound": "Nothing found",
     "kcal": "kcal",
     "kcalPer100": "kcal / 100 g",
-    "g": "g"
+    "g": "g",
+    "back": "Back",
+    "loading": "Loading…",
+    "cancel": "Cancel"
   },
   "dishes": {
     "allCategories": "All categories"
@@ -86,7 +121,8 @@
   },
   "history": {
     "date": "Date",
-    "dish": "Dish"
+    "dish": "Dish",
+    "ai": "AI"
   },
   "role": {
     "user": "User",
