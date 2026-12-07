@@ -93,4 +93,4 @@ Components with Random Forests. ECCV.
 ## Team
 
 - Alikhan Ryskulov
-- _teammate_
+- Nurassyl Nurgazin
