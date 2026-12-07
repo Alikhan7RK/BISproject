@@ -1,9 +1,25 @@
 # CLAUDE.md — NutriScan
 
 Smart nutrition app with AI food photo recognition. Team final project for the
-**Basics of Information Systems** course (KBTU, fall 2026). Two students, ~4 weeks.
-The project is graded at an offline presentation + live demo, so **a working,
-stable demo matters more than clever code**.
+**Basics of Information Systems** course (KBTU, fall 2026). Official topic: "An intelligent
+system for personalized nutrition recommendations". Two students: Alikhan Ryskulov and
+Nurasyl Nurgazin. The project is graded at an offline presentation + live demo, so **a working,
+stable demo matters more than clever code**. Both students must be able to explain every part.
+
+## Current sprint (read first)
+
+**Defense: Wednesday 9 December 2026, 16:10. Feature freeze: Tuesday 8 December, 22:00.**
+We are upgrading the look and adding onboarding, health profile, water/weight/streak and a
+Gemini AI coach. Everything is in:
+
+- `docs/UPGRADE_PLAN.md`: what we build, data model, **API contract**, who does what.
+- `docs/DESIGN.md` + `docs/design/*.dc.html`: the approved design (light + dark).
+- `docs/HANDOFF_NURASYL.md`: Nurasyl's tasks (backend). `docs/PROMPTS_ALIKHAN.md`: Alikhan's (frontend).
+
+**Split:** Alikhan = `frontend/` + i18n JSON files. Nurasyl = `backend/` + all migrations.
+Don't edit the other person's area without asking; that is how we avoid merge conflicts.
+If a task needs a change on the other side, write it down and tell them.
+When unsure whether something fits before Wednesday: choose the simpler, safer option.
 
 ## What the app does
 
@@ -21,7 +37,7 @@ everything in the admin panel.
 | Search over 2–3 entity types | `GET /api/search/?q=` → dishes, my meals, nutritionists; also `?search=` on lists |
 | Admin panel: CRUD + role-based access | Django Admin (jazzmin theme) at `/admin/`; roles on `User.role` |
 | 3+ actors | User, Nutritionist, Admin |
-| ER diagram with 5+ entities, PK/FK | User, DishCategory, Dish, Meal, NutritionGoal, Recommendation |
+| ER diagram with 5+ entities, PK/FK | User, DishCategory, Dish, Meal, NutritionGoal, Recommendation (+ HealthProfile, FoodRestriction, HealthCondition, WeightLog, WaterLog after the sprint) |
 
 **Every new UI string must be added to all three translation files** (en, ru, kk).
 Never hardcode user-visible text in templates.
@@ -39,6 +55,10 @@ injects `AuthService`, and that cycle stops `en.json` from loading (the UI shows
   baursak, beshbarmak, lagman, shashlik, samsa, doner). Django only runs predictions (CPU).
 - **Frontend:** Angular 20, standalone components, signals, new control flow
   (`@if`, `@for`), ngx-translate, Chart.js. No NgModules.
+- **LLM (sprint):** Google Gemini via the `google-genai` SDK, called **only from Django**
+  (`backend/ai/`), key in `backend/.env` as `GEMINI_API_KEY` (+ `GEMINI_MODEL`). Our own CNN
+  stays the main recognizer; Gemini is the second opinion and the AI coach. If Gemini fails,
+  the app must still work (503 → calm message, manual choice).
 
 ## Project layout
 
@@ -51,7 +71,7 @@ backend/
   ml/
     predictor.py     loads weights once (singleton), predict(image) -> top-3 labels
     views.py         POST /api/ml/recognize/, GET /api/ml/status/
-    weights/         food_model.pth + classes.json (NOT in git)
+    weights/         food_model.pth + classes.json (in git on purpose, ~43 MB; old *_v1 files are not)
     notebooks/train_food_model.ipynb   Colab training notebook
 frontend/
   src/app/core/      models.ts (API types), api.service.ts (ALL HTTP calls), auth.*, language.service.ts
@@ -100,7 +120,7 @@ docs/                prompts and notes
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 pip install -r requirements-ml.txt                      # only for the AI feature
-cp .env.example .env
+cp .env.example .env                                    # then add GEMINI_API_KEY (ask Alikhan)
 python manage.py migrate
 python manage.py seed_demo                              # logins: admin/admin12345, nutri/nutri12345, demo/demo12345
 python manage.py runserver                              # http://localhost:8000, admin at /admin/
@@ -128,32 +148,63 @@ npx ng build                                            # must pass with no erro
 - **Frontend**
   - All HTTP calls go through `core/api.service.ts`; types in `core/models.ts`.
   - Standalone components with inline templates, `signal()` for state, `inject()` for DI.
-  - Use the shared classes in `src/styles.scss` (`.card`, `.grid`, `.row`, `.btn`, `.muted`, `.error`).
+  - Follow `docs/DESIGN.md`: CSS variables in `src/styles.scss` (light + dark via
+    `html[data-theme]`), never raw hex colours in components. Reuse the shared classes.
   - Show dish/category names with `lang.localName(obj)` so they follow the selected language.
-  - Keep the UI simple and clean. Mobile-friendly is nice, not required.
+  - Check every UI change in the browser in light and dark mode and in EN/RU/KZ.
+    Mobile-friendly is nice, not required.
 - **General**
   - Explain non-obvious code with short comments — both students must be able to defend it.
-  - Never commit `.env`, `db.sqlite3`, `media/`, or model weights.
-  - Small commits with clear messages, e.g. `feat(meals): weekly calories chart`.
+  - Never commit `.env`, `db.sqlite3`, `media/`, API keys or datasets. The current model weights
+    (`food_model.pth`, `classes.json`) are committed on purpose so both laptops can run the AI.
+  - Workflow: `git checkout main && git pull`, a feature branch, small commits
+    (`feat(meals): ...`, `fix(i18n): ...`), push, Pull Request, merge.
+  - Claude Code cannot see the browser: the human tests every change before committing.
+
+## Known pitfalls (learned the hard way)
+
+- **Raw translation keys** (UI shows `nav.clients`): caused by injecting `LanguageService` or
+  `TranslateService` (or anything that injects them, e.g. a new ThemeService that uses them)
+  into `AuthService`. The interceptor injects `AuthService` and `TranslateService` loads
+  `en.json` while being created. The interceptor also skips non-API requests like `/i18n/*.json`.
+- **Chart.js axes:** defining your own x axis replaces the default one; a hidden extra axis once
+  cut the bars off. The goal line is drawn by a small `afterDatasetsDraw` plugin.
+- **SQLite + Cyrillic search:** case-insensitive search doesn't work for Cyrillic, so search uses
+  the lowercase `search_index` field and a lowercased term.
+- **Time zones:** backend uses Asia/Almaty for "today"; the frontend must not use
+  `toISOString()` for today's date (UTC shows yesterday between 00:00 and 05:00).
+- **Model in memory:** restart Django after replacing weights.
+- `test_recognize_without_model_returns_503` mocks the model, so it passes with or without weights.
 
 ## Demo script (what must always work)
 
-1. Log in as `demo` → dashboard shows today's calories vs goal.
-2. Add meal → upload a prepared photo → "Pizza 92%" → confirm → dashboard updates.
-3. Switch EN → RU → KZ: whole UI changes, dish names too.
-4. Search "пиц" / "pizza" → dishes, my meals, nutritionists.
-5. Log in as `nutri` → My clients → client's meals → write a recommendation.
-6. `/admin/` as `admin` → CRUD on dishes/users, role filter.
+1. Register a new user live → onboarding (goal, focus, sex, body, activity, gluten restriction)
+   → "Your plan" with calculated calories → dashboard.
+2. Log in as `demo` → dashboard: hero with calories ring, streak, water, weight, today's plate.
+3. Add meal → upload a prepared photo (`demo_photos/`) → "Plov 86%" → confirm → dashboard updates.
+   Samsa photo → gluten warning. Hard photo → "Not sure" → Gemini second opinion.
+4. AI coach: "What should I eat for dinner?" → answer that respects the restriction.
+5. Switch EN → RU → KZ and light → dark: whole UI changes, dish names and units too.
+6. Search "пиц" / "pizza" → dishes, my meals, nutritionists.
+7. Log in as `nutri` → My clients → `demo` → meals by day, Health card → write a recommendation.
+8. `/admin/` as `admin` → CRUD on dishes/users, role filter, groups with permissions.
 
-## Open TODOs (in rough order)
+Backup plan: if the internet or Gemini fails, skip step 4 and the second opinion: our own CNN
+and everything else work offline. A recorded backup video of the full demo is kept on both laptops.
 
-- [x] Train the 20-class Food-101 model in Colab, test with real photos
-- [ ] Retrain in Colab on 28 classes (Food-101 + CAFD), replace the weights, test with real photos
-- [ ] Add-meal: manual dish search when the AI is wrong; 503 → friendly "model not ready" message
-- [x] Dashboard: weekly calories bar chart (Chart.js), `GET /api/meals/weekly/?days=7`
-- [ ] History: date filter + pagination
-- [x] Clients page: open client → meals (last 7 days by day) + "write recommendation" form
-- [x] Profile: edit name/email/bio/avatar, choose a nutritionist, preferred language
-- [ ] AI advice: `POST /api/advice/` calls an LLM with today's meals + goal (key in `LLM_API_KEY`)
-- [ ] Notifications: badge for unread recommendations
-- [ ] JWT refresh instead of logout on 401
+## Open TODOs
+
+Sprint (see `docs/UPGRADE_PLAN.md` for details):
+- [ ] Admin panel polish: groups + permissions, thumbnails, icons (Nurasyl)
+- [ ] Restyle to the new design + dark/light (Alikhan)
+- [ ] Health profile, restrictions, conditions, plan calculation + onboarding UI
+- [ ] Water, weight, streak
+- [ ] Gemini: AI coach + second opinion
+- [ ] Presentation (15 pts), Use-Case + ER diagrams, docs/DEMO.md, backup video
+
+Done: 28-class model (90.2% test accuracy) installed and tested with real photos; weekly chart;
+clients page; profile with avatar, nutritionist and saved language; manual dish choice + 503
+message; role-based navigation.
+
+After the defense (future work): history filters + pagination, JWT refresh, model v3 with more
+classes, barcode scan (Open Food Facts), meal planner, chat with the nutritionist.

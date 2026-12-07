@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NutriScan onboarding</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F6B45}a:hover{color:#14492F}
+.lift{transition:transform .25s ease,box-shadow .25s ease}
+.lift:hover{transform:translateY(-2px);box-shadow:0 14px 30px -18px rgba(16,35,26,.45)}
+@keyframes scan{0%,100%{top:12%}50%{top:84%}}
+.scan{animation:scan 3.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.scan{animation:none}.lift:hover{transform:none}}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: {{t.bg}}; color: {{t.text}}; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; flex-wrap: wrap">
+  <aside style="flex: 1 1 320px; box-sizing: border-box; padding: 40px; background: {{t.side}}; color: #F1F7F2; display: flex; flex-direction: column; gap: 18px; position: relative; overflow: hidden; border-radius: 0 32px 32px 0">
+    <svg width="420" height="294" viewBox="0 0 100 70" aria-hidden="true" style="position: absolute; left: -60px; top: 120px; opacity: .12"><path d="M50 66C50 40 34 22 20 30 8 37 12 54 25 52c9-2 8-13 1-12M50 66C50 40 66 22 80 30c12 7 8 24-5 22-9-2-8-13-1-12M50 66V40" fill="none" stroke="#B9F0CF" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <div style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 20px">NutriScan</div>
+    <div style="margin-top: auto; font-size: 13px; color: #A7D9B9; position: relative">Step {{stepNo}} of 7</div>
+    <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 72px; font-weight: 800; line-height: 1; color: #F4C77B; position: relative">{{stepBig}}</div>
+    <h2 style="position: relative; margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 30px; line-height: 1.15">{{s.why}}</h2>
+    <p style="position: relative; margin: 0; line-height: 1.55; color: #CFE9D8">{{s.whyText}}</p>
+    <button onClick="{{toggle}}" style="align-self: flex-start; margin-top: auto; border: 1px solid rgba(255,255,255,.25); position: relative; background: transparent; color: #ECFDF5; border-radius: 10px; padding: 0 14px; min-height: 44px; font-weight: 600">{{themeLabel}}</button>
+  </aside>
+
+  <main style="flex: 999 1 520px; min-width: 0; box-sizing: border-box; padding: 40px 32px; display: flex; justify-content: center">
+    <div style="width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 22px">
+      <div style="height: 6px; border-radius: 3px; background: {{t.soft}}; overflow: hidden"><div style="{{progress}}"></div></div>
+      <div style="display: flex; justify-content: space-between; align-items: center"><span style="color: {{t.muted}}; font-size: 13px">{{s.kind}}</span><button onClick="{{skip}}" style="border: 0; background: transparent; color: {{t.muted}}; font-weight: 600; min-height: 44px">Skip</button></div>
+      <h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 30px; font-weight: 800; letter-spacing: -0.4px">{{s.title}}</h1>
+      <sc-if value="{{s.hint}}" hint-placeholder-val="{{true}}"><p style="margin: -10px 0 0; color: {{t.muted}}; line-height: 1.5">{{s.hint}}</p></sc-if>
+
+      <sc-if value="{{isChoice}}" hint-placeholder-val="{{true}}">
+        <div style="{{gridStyle}}">
+          <sc-for list="{{options}}" as="o" hint-placeholder-count="4">
+            <button onClick="{{o.pick}}" style="{{o.style}}">
+              <span style="display: flex; flex-direction: column; gap: 2px; text-align: left"><span style="font-weight: 700; font-size: 15px">{{o.label}}</span><sc-if value="{{o.sub}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; color: {{t.muted}}">{{o.sub}}</span></sc-if></span>
+              <span style="{{o.box}}"><sc-if value="{{o.on}}" hint-placeholder-val="{{false}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></sc-if></span>
+            </button>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{isBody}}" hint-placeholder-val="{{false}}">
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+          <sc-for list="{{fields}}" as="f" hint-placeholder-count="4">
+            <label style="display: flex; flex-direction: column; gap: 6px; font-weight: 600">{{f.label}}
+              <span style="display: flex; align-items: center; border: 1px solid {{t.border}}; background: {{t.card}}; border-radius: 12px; padding: 0 14px; min-height: 52px">
+                <input value="{{f.value}}" style="flex: 1; min-width: 0; border: 0; background: transparent; color: {{t.text}}; font: inherit; font-size: 18px; font-weight: 700; outline: none">
+                <span style="color: {{t.muted}}; font-weight: 500">{{f.unit}}</span>
+              </span>
+            </label>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{isPlan}}" hint-placeholder-val="{{false}}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div style="background: {{t.card}}; border: 1px solid {{t.border}}; border-radius: 18px; padding: 22px; text-align: center">
+            <div style="color: {{t.muted}}">Your daily goal</div>
+            <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 48px; font-weight: 800; color: {{t.accent}}">{{plan.kcal}}</div>
+            <div style="color: {{t.muted}}; font-size: 13px">BMR {{plan.bmr}} × activity {{plan.factor}} {{plan.adjust}}</div>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+            <sc-for list="{{plan.tiles}}" as="p" hint-placeholder-count="4"><div style="background: {{t.card}}; border: 1px solid {{t.border}}; border-radius: 14px; padding: 12px; text-align: center"><div style="font-size: 18px; font-weight: 800">{{p.v}}</div><div style="color: {{t.muted}}; font-size: 12px">{{p.label}}</div></div></sc-for>
+          </div>
+          <div style="background: {{t.card}}; border: 1px solid {{t.border}}; border-radius: 14px; padding: 14px 16px; line-height: 1.6"><strong>Restrictions:</strong> {{plan.restr}}<br><strong>Health:</strong> {{plan.cond}}</div>
+          <p style="margin: 0; color: {{t.muted}}; font-size: 12px">NutriScan does not give medical advice. Only you and your nutritionist can see your health data.</p>
+        </div>
+      </sc-if>
+
+      <div style="display: flex; gap: 10px; margin-top: 6px">
+        <button onClick="{{back}}" aria-label="Back" style="width: 52px; min-height: 52px; border-radius: 14px; border: 1px solid {{t.border}}; background: {{t.card}}; color: {{t.text}}; display: grid; place-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <sc-if value="{{isPlan}}" hint-placeholder-val="{{false}}"><a href="Main.dc.html" style="flex: 1; display: grid; place-items: center; min-height: 52px; border-radius: 14px; background: {{t.accent}}; color: {{t.onAccent}}; text-decoration: none; font-weight: 700; font-size: 15px">Start tracking</a></sc-if>
+        <sc-if value="{{notPlan}}" hint-placeholder-val="{{true}}"><button onClick="{{next}}" style="flex: 1; min-height: 52px; border-radius: 14px; border: 0; background: {{t.accent}}; color: {{t.onAccent}}; font-weight: 700; font-size: 15px">Next</button></sc-if>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":860}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { dark: null, step: 0, sel: { 0: ['Maintain weight'], 1: ['Nutrition', 'Healthy habits'], 2: ['Male'], 4: ['Moderate'], 5: ['Gluten'], 6: ['None'] } };
+  }
+  renderVals() {
+    const dark = this.state.dark ?? this.props.dark ?? false;
+    const t = dark
+      ? { bg: '#0B1510', card: '#13201A', soft: '#1C2B23', border: '#2A3D32', text: '#E6EFE9', muted: '#9AAB9F', accent: '#7BD3A0', onAccent: '#08281A', side: '#123222', sel: '#16301F' }
+      : { bg: '#EEF2EC', card: '#FFFFFF', soft: '#DCE5DB', border: '#D6DED5', text: '#10231A', muted: '#56665D', accent: '#1F6B45', onAccent: '#FFFFFF', side: '#173B2A', sel: '#E8F3EC' };
+    const steps = [
+      { kind: 'Goal', title: 'What is your main goal?', multi: false, why: 'Your goal sets the calories', whyText: 'Losing takes away about 500 kcal a day, gaining adds about 300.', opts: [['Lose weight', 'About 0.5 kg a week'], ['Maintain weight', 'Stay where you are'], ['Gain weight', 'Build mass slowly']] },
+      { kind: 'Focus', title: 'What should your plan focus on?', hint: 'Choose all that apply.', multi: true, why: 'Tips that fit you', whyText: 'The AI coach uses this to choose what to talk about.', opts: [['Nutrition'], ['Physical activity'], ['Healthy habits'], ['Other']] },
+      { kind: 'About you', title: 'What is your sex?', hint: 'Biological sex changes metabolism, so the formula needs it.', multi: false, why: 'Needed for the formula', whyText: 'Mifflin-St Jeor: +5 kcal for men, −161 kcal for women.', opts: [['Male'], ['Female']], grid: 2 },
+      { kind: 'About you', title: 'Your body', body: true, why: 'Basal metabolism', whyText: 'Weight, height and age give your BMR: the energy you burn at rest.' },
+      { kind: 'Activity', title: 'How active is your usual day?', hint: 'Not counting workouts.', multi: false, why: 'Activity factor', whyText: 'BMR is multiplied by 1.2 to 1.725 depending on your day.', opts: [['Low', 'Under 5,000 steps a day'], ['Moderate', '5,000 to 15,000 steps a day'], ['High', 'Over 15,000 steps a day']] },
+      { kind: 'Food', title: 'Any food restrictions?', hint: 'We warn you when a recognized dish contains them.', multi: true, why: 'Safety first', whyText: 'Samsa, baursak and manty contain gluten. NutriScan will tell you before you log them.', opts: [['Gluten'], ['Lactose / dairy'], ['Nuts'], ['Eggs'], ['Seafood'], ['Vegetarian'], ['Halal only'], ['None']], grid: 2 },
+      { kind: 'Health', title: 'Any health conditions?', hint: 'Optional. Shared only with your nutritionist.', multi: true, why: 'Advice that fits', whyText: 'With diabetes, for example, the dashboard highlights carbs and the coach avoids desserts.', opts: [['Diabetes'], ['Hypertension'], ['High cholesterol'], ['Digestive problems'], ['Heart disease'], ['Thyroid'], ['None'], ['Prefer not to say']], grid: 2 },
+      { kind: 'Your plan', title: 'Your plan is ready', plan: true, why: 'Built from your answers', whyText: 'You can change every number later in your profile.' },
+    ];
+    const step = this.state.step, s = steps[step], sel = this.state.sel;
+    const chosen = sel[step] || [];
+    const pick = (label) => {
+      const cur = sel[step] || [];
+      const excl = ['None', 'Prefer not to say'];
+      let nxt;
+      if (!s.multi) nxt = [label];
+      else if (cur.includes(label)) nxt = cur.filter((x) => x !== label);
+      else nxt = excl.includes(label) ? [label] : cur.filter((x) => !excl.includes(x)).concat(label);
+      this.setState({ sel: { ...sel, [step]: nxt } });
+    };
+    const options = (s.opts || []).map(([label, sub]) => {
+      const on = chosen.includes(label);
+      return { label, sub: sub || '', on, pick: () => pick(label),
+        style: `display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 18px;min-height:60px;border-radius:18px;color:${t.text};border:2px solid ${on ? t.accent : t.border};background:${on ? t.sel : t.card}`,
+        box: `width:22px;height:22px;flex:none;border-radius:${s.multi ? '7px' : '50%'};display:grid;place-items:center;border:2px solid ${on ? t.accent : t.border};background:${on ? t.accent : 'transparent'}` };
+    });
+    const male = (sel[2] || ['Male'])[0] === 'Male';
+    const w = 75, h = 177, age = 20;
+    const bmr = Math.round(10 * w + 6.25 * h - 5 * age + (male ? 5 : -161));
+    const factor = { Low: 1.2, Moderate: 1.55, High: 1.725 }[(sel[4] || ['Moderate'])[0]];
+    const goal = (sel[0] || ['Maintain weight'])[0];
+    const delta = goal === 'Lose weight' ? -500 : goal === 'Gain weight' ? 300 : 0;
+    const kcal = Math.max(male ? 1500 : 1200, Math.round(bmr * factor + delta));
+    const protein = Math.round(w * (goal === 'Lose weight' ? 1.6 : 1.2));
+    const fat = Math.round(kcal * 0.28 / 9);
+    const carbs = Math.round((kcal - protein * 4 - fat * 9) / 4);
+    const fmt = (n) => n.toLocaleString('en-US');
+    const plan = { kcal: fmt(kcal) + ' kcal', bmr: fmt(bmr), factor, adjust: delta ? (delta > 0 ? '+ 300' : '− 500') : '',
+      tiles: [{ v: protein + ' g', label: 'protein' }, { v: fat + ' g', label: 'fat' }, { v: carbs + ' g', label: 'carbs' }, { v: (w * 0.033).toFixed(1) + ' L', label: 'water' }],
+      restr: (sel[5] || ['None']).join(', '), cond: (sel[6] || ['None']).join(', ') };
+    return { t, s: { ...s, hint: s.hint || '' }, options, plan, stepNo: Math.min(step + 1, 7), stepBig: s.plan ? '✓' : String(step + 1).padStart(2, '0'),
+      isChoice: !!s.opts, isBody: !!s.body, isPlan: !!s.plan, notPlan: !s.plan,
+      gridStyle: s.grid ? 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px' : 'display:flex;flex-direction:column;gap:10px',
+      fields: [{ label: 'Birth year', value: '2006', unit: '' }, { label: 'Height', value: '177', unit: 'cm' }, { label: 'Current weight', value: '75', unit: 'kg' }, { label: 'Target weight', value: '75', unit: 'kg' }],
+      progress: `height:100%;width:${Math.round((step + 1) / steps.length * 100)}%;background:${t.accent};border-radius:3px`,
+      themeLabel: dark ? 'Light theme' : 'Dark theme',
+      toggle: () => this.setState({ dark: !dark }),
+      next: () => this.setState({ step: Math.min(steps.length - 1, step + 1) }),
+      skip: () => this.setState({ step: Math.min(steps.length - 1, step + 1) }),
+      back: () => this.setState({ step: Math.max(0, step - 1) }) };
+  }
+}
+</script>
+</body>
+</html>
