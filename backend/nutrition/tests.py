@@ -1,12 +1,18 @@
+import ast
+import json
+import tempfile
 from datetime import datetime, timedelta
+from pathlib import Path
 
+from django.conf import settings
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from nutrition.models import Dish, Meal
+from nutrition.management.commands.load_dishes import CATEGORIES, RESTRICTION_CODES, read_dishes
+from nutrition.models import Dish, DishCategory, Meal
 
 
 class ApiSmokeTests(TestCase):
@@ -185,3 +191,89 @@ class ApiSmokeTests(TestCase):
         self.assertEqual(labels("панкейк"), {"pancakes"})
         self.assertEqual(labels("блины"), {"blini"})
         self.assertEqual(labels("плов"), {"plov"})
+
+
+# The 101 Food-101 class names in torchvision's order (alphabetical). The v3 notebook only gets
+# them at runtime (datasets.Food101(...).classes), so they are written out here.
+FOOD101_CLASSES = """
+apple_pie baby_back_ribs baklava beef_carpaccio beef_tartare beet_salad beignets bibimbap
+bread_pudding breakfast_burrito bruschetta caesar_salad cannoli caprese_salad carrot_cake ceviche
+cheese_plate cheesecake chicken_curry chicken_quesadilla chicken_wings chocolate_cake
+chocolate_mousse churros clam_chowder club_sandwich crab_cakes creme_brulee croque_madame cup_cakes
+deviled_eggs donuts dumplings edamame eggs_benedict escargots falafel filet_mignon fish_and_chips
+foie_gras french_fries french_onion_soup french_toast fried_calamari fried_rice frozen_yogurt
+garlic_bread gnocchi greek_salad grilled_cheese_sandwich grilled_salmon guacamole gyoza hamburger
+hot_and_sour_soup hot_dog huevos_rancheros hummus ice_cream lasagna lobster_bisque
+lobster_roll_sandwich macaroni_and_cheese macarons miso_soup mussels nachos omelette onion_rings
+oysters pad_thai paella pancakes panna_cotta peking_duck pho pizza pork_chop poutine prime_rib
+pulled_pork_sandwich ramen ravioli red_velvet_cake risotto samosa sashimi scallops seaweed_salad
+shrimp_and_grits spaghetti_bolognese spaghetti_carbonara spring_rolls steak strawberry_shortcake
+sushi tacos takoyaki tiramisu tuna_tartare waffles
+""".split()
+
+NOTEBOOK = settings.BASE_DIR / "ml" / "notebooks" / "train_food_model_v3.ipynb"
+CURRENT_CLASSES = settings.BASE_DIR / "ml" / "weights" / "classes.json"
+MANUAL_ONLY = {"blini"}  # dishes without a model class
+
+
+def notebook_classes():
+    """CLASSES of the v3 notebook: Food-101 names + the keys of CAFD_CLASSES (read from the .ipynb)."""
+    notebook = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
+    for cell in notebook["cells"]:
+        source = "".join(cell["source"])
+        if cell["cell_type"] == "code" and "CAFD_CLASSES = {" in source:
+            for node in ast.walk(ast.parse(source)):
+                if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "CAFD_CLASSES":
+                    return FOOD101_CLASSES + list(ast.literal_eval(node.value))
+    raise AssertionError("CAFD_CLASSES not found in the notebook")
+
+
+class DishCatalogTests(TestCase):
+    def test_food101_list_is_complete(self):
+        self.assertEqual(len(FOOD101_CLASSES), 101)
+        self.assertEqual(FOOD101_CLASSES, sorted(set(FOOD101_CLASSES)))
+
+    def test_every_notebook_class_has_a_dish_entry(self):
+        classes = notebook_classes()
+        self.assertEqual(len(classes), 133)
+        self.assertIn("plov", classes)
+        labels = {d["ml_label"] for d in read_dishes()}
+        self.assertEqual(set(classes) - labels, set(), "classes without a dish in dishes.json")
+        self.assertEqual(labels - set(classes), MANUAL_ONLY, "dishes.json has labels the model doesn't know")
+        # the model installed right now must be covered too
+        current = json.loads(CURRENT_CLASSES.read_text(encoding="utf-8"))
+        self.assertEqual(set(current) - labels, set())
+
+    def test_dishes_json_is_valid(self):
+        dishes = read_dishes()
+        labels = [d["ml_label"] for d in dishes]
+        self.assertEqual(len(labels), len(set(labels)), "duplicate ml_label")
+        for d in dishes:
+            self.assertIn(d["category"], CATEGORIES, d["ml_label"])
+            self.assertLessEqual(set(d["restrictions"]), RESTRICTION_CODES, d["ml_label"])
+            self.assertGreater(d["calories"], 0, d["ml_label"])
+            self.assertGreater(d["default_portion_grams"], 0, d["ml_label"])
+            for field in ["name_en", "name_ru", "name_kk"]:
+                self.assertTrue(d[field].strip(), f"{d['ml_label']}: empty {field}")
+
+    def test_load_dishes_twice_no_duplicates(self):
+        call_command("load_dishes", verbosity=0)
+        call_command("load_dishes", verbosity=0)
+        self.assertEqual(Dish.objects.count(), len(read_dishes()))
+        self.assertEqual(DishCategory.objects.count(), len(CATEGORIES))
+        self.assertEqual(Dish.objects.get(ml_label="kurt").name_kk, "Құрт")
+
+    def test_load_dishes_photos(self):
+        with tempfile.TemporaryDirectory() as photos, tempfile.TemporaryDirectory() as media:
+            Path(photos, "pizza.jpg").write_bytes(b"fake-jpeg")
+            Path(photos, "kurt.jpg").write_bytes(b"fake-jpeg")
+            with override_settings(MEDIA_ROOT=media):
+                call_command("load_dishes", verbosity=0)
+                # an image the admin already set must not be replaced
+                Dish.objects.filter(ml_label="kurt").update(image="dishes/my_kurt.jpg")
+                call_command("load_dishes", photos=photos, verbosity=0)
+                call_command("load_dishes", photos=photos, verbosity=0)  # second run: no new copies
+                self.assertEqual(Dish.objects.get(ml_label="pizza").image.name, "dishes/pizza.jpg")
+                self.assertEqual(Dish.objects.get(ml_label="kurt").image.name, "dishes/my_kurt.jpg")
+                self.assertEqual(sorted(p.name for p in Path(media, "dishes").iterdir()), ["pizza.jpg"])
+                self.assertFalse(Dish.objects.get(ml_label="plov").image)
