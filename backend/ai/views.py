@@ -1,0 +1,153 @@
+"""
+Gemini endpoints (JWT required, like the whole API):
+    POST /api/ai/recognize/  multipart "photo" -> second opinion on a food photo
+    POST /api/ai/coach/      {"message"}       -> {"answer"} from the AI coach
+If Gemini is not available the answer is 503 {"detail": ...}; the app keeps working without it.
+"""
+
+import io
+import json
+import re
+
+from django.conf import settings
+from django.core.cache import cache
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.parsers import MultiPartParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from nutrition.models import Dish
+from nutrition.serializers import DishSerializer
+
+from . import gemini, prompts
+
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # same limit as /api/ml/recognize/
+# Formats Pillow detects from the file content. .jfif files are JPEG inside.
+IMAGE_MIME_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+NUTRIENT_LIMITS = {"calories_100g": 900, "protein_100g": 100, "fat_100g": 100, "carbs_100g": 100}
+MAX_MESSAGE_CHARS = 500
+
+
+def _unavailable(exc):
+    return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+def _read_image(photo):
+    """Returns (bytes, mime type) or None if the file is not a jpg/png/webp image."""
+    from PIL import Image
+
+    data = photo.read()
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            image.verify()  # checks the file is a real, readable image
+            mime = IMAGE_MIME_TYPES.get(image.format)
+    except Exception:
+        return None
+    return (data, mime) if mime else None
+
+
+def _number(value, limit):
+    """Gemini's number -> rounded and kept in a sane range (or None)."""
+    try:
+        return round(min(max(float(value), 0), limit), 1)
+    except (TypeError, ValueError):
+        return None
+
+
+def match_dish(name):
+    """Finds our Dish for Gemini's dish name ("plov", "Beef plov") or None."""
+    term = (name or "").strip().lower()
+    if len(term) < 2:
+        return None
+    # 1) the name is part of a dish name in any language (search_index = all names, lowercase)
+    found = Dish.objects.filter(search_index__contains=term).select_related("category")
+    if found:
+        return min(found, key=lambda d: len(d.name_en))  # shortest = closest ("pizza", not "pizza slice")
+    # 2) a dish name appears as whole words inside Gemini's name ("beef plov" -> Plov)
+    best, best_len = None, 0
+    for dish in Dish.objects.select_related("category"):
+        for dish_name in (dish.name_en, dish.name_ru, dish.name_kk, dish.ml_label or ""):
+            dish_name = dish_name.strip().lower().replace("_", " ")
+            if len(dish_name) > best_len and re.search(rf"\b{re.escape(dish_name)}\b", term):
+                best, best_len = dish, len(dish_name)
+    return best
+
+
+class AiRecognizeView(APIView):
+    """Gemini's second opinion on a meal photo. Nothing is saved here (like /api/ml/recognize/)."""
+
+    parser_classes = [MultiPartParser]
+
+    def post(self, request):
+        photo = request.FILES.get("photo")
+        if photo is None:
+            return Response({"detail": "Send an image in the 'photo' field."}, status=status.HTTP_400_BAD_REQUEST)
+        if photo.size > MAX_UPLOAD_BYTES:
+            return Response({"detail": "Image is too large (max 8 MB)."}, status=status.HTTP_400_BAD_REQUEST)
+        image = _read_image(photo)
+        if image is None:
+            return Response(
+                {"detail": "Use a JPG, PNG, WEBP or JFIF image."}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        from google.genai import types
+
+        data, mime = image
+        try:
+            text = gemini.generate(
+                [types.Part.from_bytes(data=data, mime_type=mime), prompts.RECOGNIZE_PROMPT],
+                system="You identify food on photos and estimate nutrition values.",
+                max_tokens=300,
+                json_schema=prompts.RECOGNIZE_SCHEMA,
+            )
+            answer = json.loads(text)
+            is_food = answer["is_food"] is True
+        except gemini.GeminiUnavailable as exc:
+            return _unavailable(exc)
+        except (ValueError, KeyError, TypeError):  # not JSON / not the agreed fields
+            gemini.logger.error("Gemini recognize answer could not be read: %.200s", text)
+            return _unavailable("AI answer could not be read. Please try again.")
+
+        result = {"is_food": is_food, "name": None, **{k: None for k in NUTRIENT_LIMITS}}
+        dish = None
+        if is_food:
+            result["name"] = (answer.get("name") or "").strip()[:100] or None
+            for key, limit in NUTRIENT_LIMITS.items():
+                result[key] = _number(answer.get(key), limit)
+            dish = match_dish(result["name"])
+        result["matched_dish"] = DishSerializer(dish, context={"request": request}).data if dish else None
+        result["source"] = "gemini"
+        return Response(result)
+
+
+class CoachView(APIView):
+    """AI coach: answers with today's meals, the goal and the user's language in mind."""
+
+    def post(self, request):
+        message = request.data.get("message")
+        message = message.strip() if isinstance(message, str) else ""
+        if not message:
+            return Response({"detail": "Write a question for the coach."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(message) > MAX_MESSAGE_CHARS:
+            return Response(
+                {"detail": f"Question is too long (max {MAX_MESSAGE_CHARS} characters)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Daily limit per user, counted in Django's cache (in memory, resets on restart: OK for us)
+        key = f"coach:{request.user.id}:{timezone.localdate().isoformat()}"
+        cache.add(key, 0, timeout=24 * 60 * 60)
+        if cache.incr(key) > settings.COACH_DAILY_LIMIT:
+            return Response(
+                {"detail": f"Daily limit of {settings.COACH_DAILY_LIMIT} coach questions reached. Try tomorrow."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        try:
+            answer = gemini.generate(
+                message, system=prompts.coach_system_prompt(request.user), max_tokens=400
+            )
+        except gemini.GeminiUnavailable as exc:
+            return _unavailable(exc)
+        return Response({"answer": answer})

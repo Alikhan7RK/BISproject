@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "accounts",
     "nutrition",
     "ml",
+    "ai",
 ]
 
 MIDDLEWARE = [
@@ -123,8 +124,24 @@ CORS_ALLOWED_ORIGINS = os.getenv(
 # Food recognition model (trained in Colab, see ml/notebooks)
 ML_MODEL_DIR = BASE_DIR / "ml" / "weights"
 
-# Optional LLM API for meal advice
-LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+# Google Gemini (backend/ai/): AI coach + second opinion on photos.
+# Plain AI Studio key. No key -> the AI endpoints answer 503, everything else still works.
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite")
+GEMINI_TIMEOUT_S = 30  # one Gemini request; the frontend also gives up after 30 s
+COACH_DAILY_LIMIT = 20  # AI coach questions per user per day (protects the API quota)
+
+# Print our own log messages (ai, ml) to the runserver console
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "ai": {"handlers": ["console"], "level": "INFO"},
+        "ml": {"handlers": ["console"], "level": "INFO"},
+    },
+}
 
 # Admin panel look (jazzmin). Which menu items a staff user sees depends on their
 # group permissions (see nutrition/migrations/0002_admin_groups.py).

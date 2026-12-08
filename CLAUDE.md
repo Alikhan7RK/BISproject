@@ -73,6 +73,11 @@ backend/
     views.py         POST /api/ml/recognize/, GET /api/ml/status/
     weights/         food_model.pth + classes.json (in git on purpose, ~43 MB; old *_v1 files are not)
     notebooks/train_food_model.ipynb   Colab training notebook
+    apps.py          loads the model in a background thread at runserver start (warm-up)
+  ai/
+    gemini.py        the ONLY Gemini caller: timeout, retry on 503/429, fallback model, 503 on failure
+    prompts.py       recognize prompt + JSON schema, coach system prompt (today's meals, goal, language)
+    views.py         POST /api/ai/recognize/ (is_food + values + matched_dish), POST /api/ai/coach/ (20/day)
 frontend/
   src/app/core/      models.ts (API types), api.service.ts (ALL HTTP calls), auth.*, language.service.ts
   src/app/pages/     one folder per page, single-file standalone components
@@ -199,7 +204,8 @@ Sprint (see `docs/UPGRADE_PLAN.md` for details):
 - [ ] Restyle to the new design + dark/light (Alikhan)
 - [ ] Health profile, restrictions, conditions, plan calculation + onboarding UI
 - [ ] Water, weight, streak
-- [ ] Gemini: AI coach + second opinion
+- [x] Gemini: AI coach + second opinion (backend; add restrictions/conditions to the coach prompt
+      when HealthProfile lands, see TODO in `ai/prompts.py`)
 - [ ] Presentation (15 pts), Use-Case + ER diagrams, docs/DEMO.md, backup video
 
 Done: 28-class model (90.2% test accuracy) installed and tested with real photos; weekly chart;
