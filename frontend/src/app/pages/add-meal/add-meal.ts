@@ -412,6 +412,8 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
     .phone-only { display: none; }
     @media (hover: none) and (pointer: coarse) { .phone-only { display: inline-flex; } }
     .file-btn { flex: 1 1 150px; margin: 0; color: var(--text); font-size: 14px; }
+    /* Directly in the (vertical) column the 150px basis became the HEIGHT: a huge pill in Barcode mode */
+    .add-col > .file-btn { flex: none; }
     .grow-btn { flex: 1; }
     .pred { display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px;
       border-radius: 14px; border: 2px solid var(--border); background: transparent; color: var(--text); font: inherit; cursor: pointer; }

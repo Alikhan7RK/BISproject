@@ -50,6 +50,8 @@ Open http://localhost:4200. Demo logins: `demo / demo12345`, `nutri / nutri12345
 admin panel http://localhost:8000/admin/ with `admin / admin12345` (everything),
 `nutri / nutri12345` (Nutritionists group: own clients only) or `editor / editor12345` (Content managers: dishes).
 
+On a phone (no deployment): `npm run start` + `npm run tunnel`, see [docs/PHONE_DEMO.md](docs/PHONE_DEMO.md).
+
 ## AI model
 
 The model knows 28 classes:
