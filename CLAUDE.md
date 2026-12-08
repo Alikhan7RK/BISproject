@@ -37,7 +37,7 @@ everything in the admin panel.
 | Search over 2–3 entity types | `GET /api/search/?q=` → dishes, my meals, nutritionists; also `?search=` on lists |
 | Admin panel: CRUD + role-based access | Django Admin (jazzmin theme) at `/admin/`; roles on `User.role` |
 | 3+ actors | User, Nutritionist, Admin |
-| ER diagram with 5+ entities, PK/FK | User, DishCategory, Dish, Meal, NutritionGoal, Recommendation (+ HealthProfile, FoodRestriction, HealthCondition, WeightLog, WaterLog after the sprint) |
+| ER diagram with 5+ entities, PK/FK | User, DishCategory, Dish, Meal, NutritionGoal, Recommendation, MealPlanEntry (+ HealthProfile, FoodRestriction, HealthCondition, WeightLog, WaterLog after the sprint) |
 
 **Every new UI string must be added to all three translation files** (en, ru, kk).
 Never hardcode user-visible text in templates.
@@ -66,7 +66,8 @@ injects `AuthService`, and that cycle stops `en.json` from loading (the UI shows
 backend/
   config/            settings.py (reads .env), urls.py
   accounts/          custom User (role, preferred_language, nutritionist FK), JWT auth, /api/auth/*
-  nutrition/         DishCategory, Dish, Meal, NutritionGoal, Recommendation + API + admin
+  nutrition/         DishCategory, Dish, Meal, NutritionGoal, Recommendation, MealPlanEntry + API + admin
+                     /api/plan/ (week of entries, log/, summary/, ai/)
     management/commands/seed_demo.py   demo users + 29 dishes (28 model classes + blini, manual only) + meals
   ml/
     predictor.py     loads weights once (singleton), predict(image) -> top-3 labels
@@ -80,6 +81,8 @@ backend/
                      used-up daily quota are skipped until 00:00 Pacific (free tier = 20 requests/day/model)
     prompts.py       recognize prompt + JSON schema, coach system prompt (today's meals, goal, language)
     basic_coach.py   rule-based coach answer (source "basic") when every Gemini model fails
+    planner.py       "Plan my day with AI": Gemini picks dish ids + grams from OUR catalog (strict JSON),
+                     rule-based plan (BASIC_POOLS) without Gemini; fills only the empty meals of a day
     views.py         POST /api/ai/recognize/ (is_food + EN/RU/KZ names + values + matched_dish),
                      POST /api/ai/dishes/ (save a Gemini answer as a Dish in "Other"), POST /api/ai/coach/ (20/day)
   chat/              Message (user <-> THEIR nutritionist; chat_partners() reuses my_clients(), others get 404)
@@ -220,4 +223,4 @@ clients page; profile with avatar, nutritionist and saved language; manual dish 
 message; role-based navigation.
 
 After the defense (future work): history filters + pagination, JWT refresh, model v3 with more
-classes, barcode scan (Open Food Facts), meal planner, real-time chat (WebSockets instead of polling).
+classes, barcode scan (Open Food Facts), real-time chat (WebSockets instead of polling).

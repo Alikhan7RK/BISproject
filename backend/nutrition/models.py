@@ -135,3 +135,52 @@ class Recommendation(models.Model):
 
     def __str__(self):
         return f"{self.title} → {self.client.username}"
+
+
+class MealPlanEntry(models.Model):
+    """
+    One planned dish in the weekly meal planner ("Monday lunch: plov, 300 g").
+    "Log this meal" creates a real Meal and links it here (logged_meal), so the plan shows a check mark.
+    If that Meal is deleted later, the link becomes empty and the entry is "not logged" again.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="plan_entries")
+    date = models.DateField()
+    meal_type = models.CharField(max_length=10, choices=Meal.MealType.choices, default=Meal.MealType.LUNCH)
+    dish = models.ForeignKey(Dish, on_delete=models.PROTECT, related_name="plan_entries")
+    portion_grams = models.PositiveIntegerField(default=250)
+    note = models.CharField(max_length=255, blank=True)
+    logged_meal = models.ForeignKey(
+        Meal, on_delete=models.SET_NULL, null=True, blank=True, related_name="plan_entries"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["date", "id"]
+        verbose_name_plural = "meal plan entries"
+
+    def _scaled(self, per_100g):
+        return round(float(per_100g) * self.portion_grams / 100, 1)
+
+    @property
+    def calories(self):
+        return self._scaled(self.dish.calories)
+
+    @property
+    def protein(self):
+        return self._scaled(self.dish.protein)
+
+    @property
+    def fat(self):
+        return self._scaled(self.dish.fat)
+
+    @property
+    def carbs(self):
+        return self._scaled(self.dish.carbs)
+
+    @property
+    def is_logged(self):
+        return self.logged_meal_id is not None
+
+    def __str__(self):
+        return f"{self.user.username}: {self.date} {self.meal_type} {self.dish}"

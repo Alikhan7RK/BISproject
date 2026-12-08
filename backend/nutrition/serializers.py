@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from accounts.serializers import PublicNutritionistSerializer
 
-from .models import Dish, DishCategory, Meal, NutritionGoal, Recommendation
+from .models import Dish, DishCategory, Meal, MealPlanEntry, NutritionGoal, Recommendation
 
 
 class ClientSerializer(PublicNutritionistSerializer):
@@ -56,6 +56,37 @@ class MealSerializer(serializers.ModelSerializer):
             "calories", "protein", "fat", "carbs",
         ]
         read_only_fields = ["id", "created_at"]
+
+
+MAX_PORTION_GRAMS = 2000  # one planned portion; protects the kcal bar from typos (25000 g)
+
+
+class MealPlanEntrySerializer(serializers.ModelSerializer):
+    """One planned dish. portion_grams may be left out: then the dish's default portion is used."""
+
+    dish_detail = DishSerializer(source="dish", read_only=True)
+    portion_grams = serializers.IntegerField(min_value=1, max_value=MAX_PORTION_GRAMS, required=False)
+    is_logged = serializers.BooleanField(read_only=True)
+    calories = serializers.FloatField(read_only=True)
+    protein = serializers.FloatField(read_only=True)
+    fat = serializers.FloatField(read_only=True)
+    carbs = serializers.FloatField(read_only=True)
+
+    class Meta:
+        model = MealPlanEntry
+        fields = [
+            "id", "date", "meal_type", "dish", "dish_detail", "portion_grams", "note",
+            "logged_meal", "is_logged", "calories", "protein", "fat", "carbs", "created_at",
+        ]
+        read_only_fields = ["id", "logged_meal", "created_at"]
+
+    def validate(self, attrs):
+        # A logged entry is already in the meal log: changing it here would not change the Meal
+        if self.instance is not None and self.instance.is_logged:
+            raise serializers.ValidationError("This meal is already logged. Delete it from History to change it.")
+        if self.instance is None and "portion_grams" not in attrs:
+            attrs["portion_grams"] = attrs["dish"].default_portion_grams
+        return attrs
 
 
 class NutritionGoalSerializer(serializers.ModelSerializer):

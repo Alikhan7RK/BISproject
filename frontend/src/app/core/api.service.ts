@@ -5,6 +5,7 @@ import { EMPTY, Observable, catchError, expand, forkJoin, map, of, reduce, switc
 import { environment } from '../../environments/environment';
 import { localDay } from './ui';
 import {
+  AiPlanResult,
   AiRecognition,
   ChatMessage,
   ChatThread,
@@ -18,9 +19,11 @@ import {
   HealthProfile,
   HealthProfileInput,
   Meal,
+  MealPlanEntry,
   MealType,
   NutritionGoal,
   Paginated,
+  PlanSummary,
   Prediction,
   PublicUser,
   Recommendation,
@@ -119,6 +122,34 @@ export class ApiService {
     return this.http.get<DayCalories[]>(`${this.api}/meals/weekly/`, {
       params: new HttpParams().set('days', days),
     });
+  }
+
+  // Weekly meal planner (own entries only)
+  /** Entries of the 7 days from `start` (a Monday, YYYY-MM-DD). */
+  plan(start: string) {
+    return this.http.get<MealPlanEntry[]>(`${this.api}/plan/`, { params: new HttpParams().set('start', start) });
+  }
+  /** Planned kcal per day for 7 days from `start` + the daily goal. */
+  planSummary(start: string) {
+    return this.http.get<PlanSummary>(`${this.api}/plan/summary/`, { params: new HttpParams().set('start', start) });
+  }
+  /** portion_grams left out = the dish's usual portion. */
+  addPlanEntry(data: { date: string; meal_type: MealType; dish: number; portion_grams?: number }) {
+    return this.http.post<MealPlanEntry>(`${this.api}/plan/`, data);
+  }
+  updatePlanEntry(id: number, data: { portion_grams: number }) {
+    return this.http.patch<MealPlanEntry>(`${this.api}/plan/${id}/`, data);
+  }
+  deletePlanEntry(id: number) {
+    return this.http.delete(`${this.api}/plan/${id}/`);
+  }
+  /** "Log this meal": the backend creates the Meal and returns the entry with is_logged = true. */
+  logPlanEntry(id: number) {
+    return this.http.post<MealPlanEntry>(`${this.api}/plan/${id}/log/`, {});
+  }
+  /** Fills the empty meals of `date` (Gemini, or the rule-based plan). Can take up to ~20 s. */
+  aiPlan(date: string) {
+    return this.http.post<AiPlanResult>(`${this.api}/plan/ai/`, { date }).pipe(timeout(GEMINI_TIMEOUT_MS));
   }
 
   // Goal

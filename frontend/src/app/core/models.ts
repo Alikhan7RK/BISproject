@@ -217,3 +217,44 @@ export interface ChatThread {
   last_message: ChatMessage | null;
   unread: number;
 }
+
+/** One planned dish in the weekly meal planner (GET/POST /api/plan/, PATCH/DELETE /api/plan/:id/). */
+export interface MealPlanEntry {
+  id: number;
+  date: string; // YYYY-MM-DD
+  meal_type: MealType;
+  dish: number;
+  dish_detail: Dish;
+  portion_grams: number;
+  note: string;
+  logged_meal: number | null; // the Meal created by "Log this meal"
+  is_logged: boolean;
+  calories: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  created_at: string;
+}
+
+/** One day of GET /api/plan/summary/?start= */
+export interface PlanDay {
+  date: string;
+  entries: number;
+  logged: number;
+  calories: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+}
+
+export interface PlanSummary {
+  start: string;
+  goal: number; // daily kcal goal
+  days: PlanDay[]; // 7 days from start
+}
+
+/** POST /api/plan/ai/: the entries it added; source "basic" = rule-based plan (Gemini not available). */
+export interface AiPlanResult {
+  source: 'gemini' | 'basic';
+  entries: MealPlanEntry[];
+}

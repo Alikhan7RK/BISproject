@@ -2,7 +2,8 @@
 python manage.py seed_demo
 
 Loads the dish catalog (load_dishes -> nutrition/data/dishes.json), then creates
-demo users, a goal, a week of meals, a recommendation and a short chat. Safe to run more than once.
+demo users, a goal, a week of meals, a meal plan for today and tomorrow, a recommendation
+and a short chat. Safe to run more than once.
 """
 
 from datetime import timedelta
@@ -14,7 +15,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from chat.models import Message
-from nutrition.models import Dish, Meal, NutritionGoal, Recommendation
+from nutrition.models import Dish, Meal, MealPlanEntry, NutritionGoal, Recommendation
 
 # Demo user's meals: index 0 = today, 1 = yesterday, ... 6 = six days ago.
 # Default portions, demo goal is 1900 kcal: days 4 and 6 are above it (red bars on the chart).
@@ -39,6 +40,15 @@ CHAT = [
     ("demo", 1, 19, 5, "Okay, I'll try that. Is plov okay for dinner?"),
     ("nutri", 0, 9, 15, "Plov is fine, just keep the portion around 250 g and add a fresh salad. "
                         "Tell me how this week goes!"),
+]
+# Demo meal plan: index 0 = today, 1 = tomorrow. (ml_label, meal_type, grams).
+# Today starts with the two meals demo already ate (WEEK_PLAN[0]): they are shown as logged,
+# dinner and snack are left to "Log this meal" live. Both days stay under the 1900 kcal goal.
+PLAN_DAYS = [
+    [("omelette", "breakfast", 150), ("caesar_salad", "lunch", 250), ("shashlik", "dinner", 200),
+     ("achichuk", "dinner", 150), ("kurt", "snack", 50), ("airan_katyk", "snack", 250)],          # ~1539 kcal
+    [("blini", "breakfast", 150), ("beshbarmak", "lunch", 300), ("grilled_salmon", "dinner", 200),
+     ("greek_salad", "dinner", 150), ("irimshik", "snack", 50), ("airan_katyk", "snack", 250)],   # ~1752
 ]
 MEAL_TIMES = {"breakfast": (8, 30), "lunch": (13, 0), "snack": (16, 30), "dinner": (19, 0)}
 
@@ -97,6 +107,19 @@ class Command(BaseCommand):
                     user=demo, dish=dish, meal_type=meal_type,
                     portion_grams=dish.default_portion_grams,
                     eaten_at=min(eaten_at, now),  # today's meals never in the future
+                )
+
+        # Meal plan for today and tomorrow, only for days demo has not planned yet
+        for days_ahead, entries in enumerate(PLAN_DAYS):
+            day = today + timedelta(days=days_ahead)
+            if MealPlanEntry.objects.filter(user=demo, date=day).exists():
+                continue
+            for label, meal_type, grams in entries:
+                dish = Dish.objects.get(ml_label=label)
+                # Already eaten today (the seeded meals above): link it, so the plan shows a check mark
+                eaten = Meal.objects.filter(user=demo, dish=dish, meal_type=meal_type, eaten_at__date=day).first()
+                MealPlanEntry.objects.create(
+                    user=demo, date=day, meal_type=meal_type, dish=dish, portion_grams=grams, logged_meal=eaten,
                 )
 
         Recommendation.objects.get_or_create(

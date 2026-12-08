@@ -1,9 +1,9 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from django.db.models import Q
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
-from rest_framework import generics, mixins, permissions, viewsets
+from rest_framework import generics, mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -13,11 +13,12 @@ from accounts.models import User
 from accounts.permissions import IsNutritionist
 from accounts.serializers import PublicNutritionistSerializer
 
-from .models import Dish, DishCategory, Meal, NutritionGoal, Recommendation
+from .models import Dish, DishCategory, Meal, MealPlanEntry, NutritionGoal, Recommendation
 from .serializers import (
     ClientSerializer,
     DishCategorySerializer,
     DishSerializer,
+    MealPlanEntrySerializer,
     MealSerializer,
     NutritionGoalSerializer,
     RecommendationSerializer,
@@ -115,6 +116,123 @@ class MealViewSet(viewsets.ModelViewSet):
             {"date": day.isoformat(), "calories": round(kcal), "goal": goal.daily_calories}
             for day, kcal in per_day.items()
         ])
+
+
+PLAN_DAYS = 7  # the planner always shows one week
+# "Log this meal" for a past day: the meal gets the usual time of that meal on that day
+MEAL_TIMES = {"breakfast": (8, 30), "lunch": (13, 0), "snack": (16, 30), "dinner": (19, 0)}
+
+
+def _day_param(value, name="start"):
+    """"YYYY-MM-DD" -> date. Wrong format -> 400."""
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise ValidationError({name: "Use the format YYYY-MM-DD."})
+
+
+def _week_start(request):
+    """?start=YYYY-MM-DD, or Monday of the current week (Asia/Almaty)."""
+    value = request.query_params.get("start")
+    if value:
+        return _day_param(value)
+    today = timezone.localdate()
+    return today - timedelta(days=today.weekday())
+
+
+class MealPlanViewSet(viewsets.ModelViewSet):
+    """
+    Weekly meal planner, the logged-in user's own entries only:
+        GET    /api/plan/?start=YYYY-MM-DD   7 days from start (default: this Monday)
+        POST   /api/plan/                    {date, meal_type, dish, portion_grams?, note?}
+        PATCH  /api/plan/<id>/               e.g. {portion_grams}
+        DELETE /api/plan/<id>/               (a Meal already logged from it stays in the log)
+        POST   /api/plan/<id>/log/           creates the Meal and links it
+        GET    /api/plan/summary/?start=     planned kcal per day vs the goal
+        POST   /api/plan/ai/ {date}          plans the empty meals of that day (Gemini or basic)
+    """
+
+    serializer_class = MealPlanEntrySerializer
+    pagination_class = None  # one week is small
+    http_method_names = ["get", "post", "patch", "delete"]
+    lookup_value_regex = r"\d+"  # so /api/plan/summary/ and /api/plan/ai/ are never taken for an id
+
+    def get_queryset(self):
+        qs = MealPlanEntry.objects.filter(user=self.request.user).select_related("dish", "dish__category")
+        if self.action in ("list", "summary"):
+            start = _week_start(self.request)
+            qs = qs.filter(date__gte=start, date__lt=start + timedelta(days=PLAN_DAYS))
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def log(self, request, pk=None):
+        """
+        "Log this meal": a Meal with the same dish, portion and type. Eaten now when the entry is
+        for today; for a past day at the usual time of that meal. Future days can't be logged.
+        """
+        entry = self.get_object()
+        if entry.is_logged:
+            return Response({"detail": "This meal is already logged."}, status=status.HTTP_400_BAD_REQUEST)
+        now = timezone.localtime()
+        if entry.date > now.date():
+            return Response({"detail": "You can log this meal on its day."}, status=status.HTTP_400_BAD_REQUEST)
+        eaten_at = now
+        if entry.date < now.date():
+            hour, minute = MEAL_TIMES[entry.meal_type]
+            eaten_at = timezone.make_aware(datetime.combine(entry.date, time(hour, minute)))
+        entry.logged_meal = Meal.objects.create(
+            user=request.user, dish=entry.dish, meal_type=entry.meal_type,
+            portion_grams=entry.portion_grams, note=entry.note, eaten_at=eaten_at,
+        )
+        entry.save(update_fields=["logged_meal"])
+        return Response(self.get_serializer(entry).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["get"])
+    def summary(self, request):
+        """Planned kcal (and macros) for each of the 7 days from ?start=, compared with the daily goal."""
+        start = _week_start(request)
+        days = {start + timedelta(days=i): [] for i in range(PLAN_DAYS)}
+        for entry in self.get_queryset():  # already limited to this week
+            days[entry.date].append(entry)
+        goal, _ = NutritionGoal.objects.get_or_create(user=request.user)
+        return Response({
+            "start": start.isoformat(),
+            "goal": goal.daily_calories,
+            "days": [
+                {
+                    "date": day.isoformat(),
+                    "entries": len(entries),
+                    "logged": sum(e.is_logged for e in entries),
+                    **{k: round(sum(getattr(e, k) for e in entries), 1) for k in ("calories", "protein", "fat", "carbs")},
+                }
+                for day, entries in days.items()
+            ],
+        })
+
+    @action(detail=False, methods=["post"])
+    def ai(self, request):
+        """
+        Plans the EMPTY meals of {date} from our Dish catalog (ai/planner.py) and saves them.
+        Gemini first, the rule-based plan when Gemini is not available: always answers.
+        """
+        from ai.planner import NothingToPlan, plan_day  # the ai app uses nutrition models: import here
+
+        day = _day_param(request.data.get("date"), "date")
+        if day < timezone.localdate():
+            return Response({"detail": "You can't plan a day in the past."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            items, source = plan_day(request.user, day)
+        except NothingToPlan as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        entries = [
+            MealPlanEntry.objects.create(user=request.user, date=day, meal_type=t, dish=dish, portion_grams=grams)
+            for t, dish, grams in items
+        ]
+        data = self.get_serializer(entries, many=True).data
+        return Response({"source": source, "entries": data}, status=status.HTTP_201_CREATED)
 
 
 class MyGoalView(generics.RetrieveUpdateAPIView):

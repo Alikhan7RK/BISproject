@@ -11,7 +11,7 @@ import { Chart } from 'chart.js';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { LanguageService } from '../../core/language.service';
-import { DayCalories, DaySummary, Meal, MealType, WaterDay } from '../../core/models';
+import { DayCalories, DaySummary, Meal, MealType, PlanDay, WaterDay } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
 import { initial, localToday, mealTypeForNow, tintClass } from '../../core/ui';
 import { CHART_FONT, WEEKDAY_KEYS, css, goalLinePlugin, parseDay } from '../../shared/chart';
@@ -219,6 +219,27 @@ function readCoachLog(key: string): CoachMessage[] {
       </div>
     </div>
 
+    <!-- Meal planner: today's plan in one line (hidden if the plan endpoint fails) -->
+    @if (todayPlan(); as p) {
+      <a class="card plan-line lift rise" routerLink="/meal-plan">
+        <span class="plan-line-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h3M8 17h6" /></svg>
+        </span>
+        <span class="plan-line-text">
+          <strong>{{ 'dashboard.plannedToday' | translate }}</strong>
+          <span class="muted small">
+            @if (p.entries) {
+              {{ 'dashboard.plannedLine' | translate: { n: p.entries, kcal: (p.calories | num) } }} ·
+              {{ 'dashboard.plannedLogged' | translate: { n: p.logged, total: p.entries } }}
+            } @else {
+              {{ 'dashboard.nothingPlanned' | translate }}
+            }
+          </span>
+        </span>
+        <span class="plan-line-link small">{{ 'dashboard.openPlanner' | translate }} →</span>
+      </a>
+    }
+
     <div class="dash-bottom">
       <!-- Weekly chart: bars = calories per day, dashed line = daily goal -->
       <section class="card week rise">
@@ -278,6 +299,11 @@ function readCoachLog(key: string): CoachMessage[] {
     .coach-card { flex: 2 1 320px; scroll-margin-top: 90px; display: flex; flex-direction: column; gap: 12px; }
     .coach-src { display: block; margin-top: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; opacity: 0.65; }
     .chart-box { position: relative; height: 260px; }
+    .plan-line { display: flex; align-items: center; gap: 14px; padding: 14px 20px; text-decoration: none; color: var(--text); }
+    .plan-line:hover { color: var(--text); }
+    .plan-line-icon { width: 44px; height: 44px; flex: none; border-radius: 14px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+    .plan-line-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .plan-line-link { flex: none; color: var(--accent); font-weight: 700; }
   `,
 })
 export class DashboardPage implements OnInit, OnDestroy {
@@ -299,6 +325,8 @@ export class DashboardPage implements OnInit, OnDestroy {
   water = signal<WaterDay | null>(null);
   heroImage = signal<string | null>(null);
   weekDays = signal<DayCalories[]>([]);
+  /** Today in the meal planner (null = not loaded or the endpoint failed: the line stays hidden). */
+  todayPlan = signal<PlanDay | null>(null);
 
   // AI coach chat
   readonly quickQuestions = ['coach.q1', 'coach.q2', 'coach.q3'];
@@ -441,6 +469,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.api.summary(today).subscribe((s) => this.summary.set(s));
     this.api.meals(today).subscribe((page) => this.meals.set(page.results));
     this.api.water(today).subscribe((w) => this.water.set(w)); // null -> the card stays hidden
+    this.api.planSummary(today).subscribe({ next: (p) => this.todayPlan.set(p.days[0] ?? null), error: () => {} });
     this.api.weekly(7).subscribe((days) => {
       this.week = days;
       this.weekDays.set(days);

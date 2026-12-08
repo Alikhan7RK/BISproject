@@ -17,7 +17,7 @@ from rest_framework.test import APIClient
 from accounts.models import User
 import ai.gemini as gemini_module
 from ai.basic_coach import LOCAL_CATEGORY, TEXTS, is_food_question, suggest_dishes
-from nutrition.models import Dish, Meal, NutritionGoal
+from nutrition.models import Dish, Meal, MealPlanEntry, NutritionGoal
 
 PLOV_ANSWER = {
     "is_food": True, "name": "Plov", "name_ru": "Плов", "name_kk": "Палау", "calories_100g": 180,
@@ -409,3 +409,127 @@ class AiTests(TestCase):
         res = self.client.post("/api/ai/coach/", {"message": "hi"}, format="json")
         self.assertEqual(res.status_code, 429)
         self.assertEqual(self.gemini.models.generate_content.call_count, 20)
+
+
+@override_settings(GEMINI_API_KEY="test-key", GEMINI_MODEL="main-model", GEMINI_FALLBACK_MODEL="lite-model")
+class PlanAiTests(TestCase):
+    """POST /api/plan/ai/: Gemini plans the empty meals of a day, the basic plan when it can't."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        cls.user = User.objects.create_user("planner", password="strongpass123")  # default goal 2000 kcal
+        cls.dish = {label: Dish.objects.get(ml_label=label) for label in ("omelette", "plov", "shashlik", "kurt")}
+
+    def setUp(self):
+        cache.clear()  # daily AI plan counter
+        gemini_module._out_of_quota_until.clear()
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+        self.tomorrow = timezone.localdate() + timedelta(days=1)
+        self.gemini = MagicMock()
+        patcher = patch("ai.gemini._client", return_value=self.gemini)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        sleep = patch("ai.gemini.time.sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def plan(self, day=None):
+        return self.client.post("/api/plan/ai/", {"date": (day or self.tomorrow).isoformat()}, format="json")
+
+    def gemini_says(self, items):
+        self.gemini.models.generate_content.return_value = answer(json.dumps({"items": items}))
+
+    def item(self, meal_type, label, grams):
+        return {"meal_type": meal_type, "dish_id": self.dish[label].id, "grams": grams}
+
+    def saved(self, day=None):
+        return {(e.meal_type, e.dish.ml_label, e.portion_grams)
+                for e in MealPlanEntry.objects.filter(user=self.user, date=day or self.tomorrow)}
+
+    def test_gemini_plan_is_saved(self):
+        self.gemini_says([self.item("breakfast", "omelette", 200), self.item("lunch", "plov", 300),
+                          self.item("dinner", "shashlik", 250), self.item("snack", "kurt", 40)])
+        res = self.plan()
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.data["source"], "gemini")
+        self.assertEqual(len(res.data["entries"]), 4)
+        self.assertEqual(self.saved(), {("breakfast", "omelette", 200), ("lunch", "plov", 300),
+                                        ("dinner", "shashlik", 250), ("snack", "kurt", 40)})
+        # the prompt has the goal, the calories per meal and our catalog with ids
+        kwargs = self.gemini.models.generate_content.call_args.kwargs
+        self.assertIn("2000 kcal per day", kwargs["contents"])
+        self.assertIn("- lunch: about 700 kcal", kwargs["contents"])
+        self.assertIn(f"{self.dish['plov'].id} | Plov |", kwargs["contents"])
+        self.assertEqual(kwargs["config"].response_mime_type, "application/json")
+
+    def test_invalid_items_dropped_and_missing_meals_filled_by_basic_plan(self):
+        self.gemini_says([
+            self.item("lunch", "plov", 5000),                # grams clamped to 800
+            {"meal_type": "dinner", "dish_id": 999999, "grams": 200},  # not our dish
+            {"meal_type": "brunch", "dish_id": self.dish["kurt"].id, "grams": 50},  # no such meal type
+            self.item("snack", "plov", 100),                 # the same dish twice in a day
+        ])
+        res = self.plan()
+        self.assertEqual(res.data["source"], "gemini")
+        self.assertIn(("lunch", "plov", 800), self.saved())
+        # breakfast, dinner and snack come from the basic plan: one entry each
+        self.assertEqual(sorted(e["meal_type"] for e in res.data["entries"]), ["breakfast", "dinner", "lunch", "snack"])
+
+    def test_gemini_not_available_gives_basic_plan(self):
+        self.gemini.models.generate_content.side_effect = busy()
+        res = self.plan()
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.data["source"], "basic")
+        self.assertEqual(sorted(e["meal_type"] for e in res.data["entries"]), ["breakfast", "dinner", "lunch", "snack"])
+        total = sum(e["calories"] for e in res.data["entries"])
+        self.assertTrue(1500 <= total <= 2500, total)  # close to the 2000 kcal goal
+
+    def test_unreadable_or_huge_answer_gives_basic_plan(self):
+        self.gemini.models.generate_content.return_value = answer("Sure! Here is your plan: ...")
+        self.assertEqual(self.plan().data["source"], "basic")
+        MealPlanEntry.objects.filter(user=self.user).delete()
+        self.gemini_says([self.item(t, "plov", 800) for t in ("breakfast",)] +
+                         [self.item("lunch", "shashlik", 800), self.item("dinner", "omelette", 800)])  # ~4600 kcal
+        self.assertEqual(self.plan().data["source"], "basic")
+
+    @override_settings(GEMINI_API_KEY="")
+    def test_no_key_basic_plan_without_calling_gemini(self):
+        self.assertEqual(self.plan().data["source"], "basic")
+        self.gemini.models.generate_content.assert_not_called()
+
+    def test_only_empty_meals_are_planned(self):
+        MealPlanEntry.objects.create(user=self.user, date=self.tomorrow, meal_type="lunch", dish=self.dish["plov"],
+                                     portion_grams=300)  # 600 kcal
+        self.gemini_says([self.item("lunch", "shashlik", 200), self.item("dinner", "shashlik", 200)])
+        res = self.plan()
+        self.assertEqual(res.status_code, 201)
+        lunches = [e for e in self.saved() if e[0] == "lunch"]
+        self.assertEqual(lunches, [("lunch", "plov", 300)])  # the user's lunch stays, Gemini's lunch is dropped
+        self.assertNotIn("- lunch: about", self.gemini.models.generate_content.call_args.kwargs["contents"])
+        # every meal planned now -> 400, Gemini is not asked again
+        calls = self.gemini.models.generate_content.call_count
+        self.assertEqual(self.plan().status_code, 400)
+        self.assertEqual(self.gemini.models.generate_content.call_count, calls)
+
+    def test_bad_dates(self):
+        self.assertEqual(self.plan(timezone.localdate() - timedelta(days=1)).status_code, 400)
+        self.assertEqual(self.client.post("/api/plan/ai/", {"date": "tomorrow"}, format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/plan/ai/", {}, format="json").status_code, 400)
+
+    def test_basic_plan_differs_between_days(self):
+        from ai.planner import basic_plan
+
+        targets = {"breakfast": 500, "lunch": 700, "dinner": 600, "snack": 200}
+        monday = basic_plan(self.tomorrow, targets, set())
+        tuesday = basic_plan(self.tomorrow + timedelta(days=1), targets, set())
+        self.assertEqual([t for t, _, _ in monday], list(targets))
+        self.assertNotEqual([d.id for _, d, _ in monday], [d.id for _, d, _ in tuesday])
+
+    @patch("ai.planner.AI_PLANS_PER_DAY", 1)
+    def test_daily_ai_limit_then_basic(self):
+        self.gemini_says([self.item("lunch", "plov", 300)])
+        self.assertEqual(self.plan().data["source"], "gemini")
+        self.assertEqual(self.plan(self.tomorrow + timedelta(days=1)).data["source"], "basic")
+        self.assertEqual(self.gemini.models.generate_content.call_count, 1)
