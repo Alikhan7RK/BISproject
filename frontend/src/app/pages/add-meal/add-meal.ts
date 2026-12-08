@@ -1,7 +1,9 @@
-import { Component, ElementRef, OnDestroy, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
+import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { LanguageService } from '../../core/language.service';
@@ -14,6 +16,8 @@ import { NumPipe } from '../../shared/num.pipe';
  * and chooses the dish. 0.5 was too low (a 50% "fried rice" was auto-selected on real photos).
  */
 const MIN_CONFIDENCE = 0.6;
+
+const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
 
 /**
  * The main AI feature:
@@ -58,8 +62,34 @@ const MIN_CONFIDENCE = 0.6;
             <span class="scanner-hint">{{ 'addMeal.photo' | translate }}</span>
           }
           <!-- the scan line exists only while the AI is working, and stays inside the frame (overflow: hidden) -->
-          @if (loading()) { <span class="scan-line"></span> }
+          @if (loading()) {
+            <span class="scan-line"></span>
+            <span class="float-chip analyzing" role="status"><span class="pulse" aria-hidden="true"></span>{{ 'addMeal.analyzing' | translate }}</span>
+          }
         </div>
+
+        <!-- Best result: a white card that overlaps the bottom of the photo -->
+        @if (best(); as b) {
+          <button type="button" class="best rise" [class.on]="selected()?.id === b.dish.id" [attr.aria-pressed]="selected()?.id === b.dish.id"
+                  (click)="select(b.dish, b.confidence)">
+            <span class="photo best-thumb" [class]="tint(b.dish.id)">
+              {{ initial(lang.localName(b.dish)) }}
+              @if (b.dish.image || previewUrl(); as src) { <img [src]="src" alt="" (error)="$any($event.target).style.display = 'none'" /> }
+            </span>
+            <span class="best-text">
+              <span class="row between best-top">
+                <strong class="best-name">{{ lang.localName(b.dish) }}</strong>
+                <span class="chip accent">{{ b.confidence * 100 | num }}%</span>
+              </span>
+              <span class="muted small">{{ +b.dish.calories * b.dish.default_portion_grams / 100 | num }} {{ 'common.kcal' | translate }} · {{ b.dish.default_portion_grams | num }} {{ 'common.g' | translate }}</span>
+              <span class="pcf small">
+                <span><i style="background: var(--saffron)"></i>{{ 'addMeal.p' | translate }} {{ +b.dish.protein * b.dish.default_portion_grams / 100 | num }}</span>
+                <span><i style="background: var(--mint)"></i>{{ 'addMeal.c' | translate }} {{ +b.dish.carbs * b.dish.default_portion_grams / 100 | num }}</span>
+                <span><i style="background: var(--rose)"></i>{{ 'addMeal.f' | translate }} {{ +b.dish.fat * b.dish.default_portion_grams / 100 | num }} {{ 'common.g' | translate }}</span>
+              </span>
+            </span>
+          </button>
+        }
 
         <div class="row">
           <!-- the label opens the hidden file input, so it looks like a normal button -->
@@ -145,15 +175,20 @@ const MIN_CONFIDENCE = 0.6;
               <span class="sr-only">{{ 'addMeal.searchDish' | translate }}</span>
               <input type="search" [(ngModel)]="query" (ngModelChange)="searchDishes()" [placeholder]="'common.searchPlaceholder' | translate" />
             </label>
+            <!-- The server searches the WHOLE catalog (all pages), not only the first 20 dishes -->
+            <p class="muted small found">
+              @if (searching()) { {{ 'common.loading' | translate }} } @else { {{ 'dishes.count' | translate: { n: results().length } }} }
+            </p>
             <div class="results">
               @for (d of results(); track d.id) {
                 <button type="button" class="tile pick" [class.on]="selected()?.id === d.id" (click)="select(d, null)">
-                  <span class="dish-initial" [class]="tint(d.id)">{{ initial(lang.localName(d)) }}</span>
+                  @if (d.image) { <img class="dish-initial" [src]="d.image" alt="" loading="lazy" /> }
+                  @else { <span class="dish-initial" [class]="tint(d.id)">{{ initial(lang.localName(d)) }}</span> }
                   <span class="grow tile-title">{{ lang.localName(d) }}</span>
-                  <span class="muted small">{{ d.calories | num }} {{ 'common.kcalPer100' | translate }}</span>
+                  <span class="muted small" style="white-space: nowrap">{{ d.calories | num }} {{ 'common.kcalPer100' | translate }}</span>
                 </button>
               } @empty {
-                <p class="muted">{{ 'common.nothingFound' | translate }}</p>
+                @if (!searching()) { <p class="muted">{{ 'common.nothingFound' | translate }}</p> }
               }
             </div>
           </div>
@@ -197,7 +232,8 @@ const MIN_CONFIDENCE = 0.6;
     .add-grid { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
     .add-col { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
     .add-col .card, .add-col .warn-box { margin: 0; }
-    .scanner { position: relative; overflow: hidden; aspect-ratio: 4 / 3; border-radius: 26px; background: var(--hero); color: var(--hero-soft);
+    /* contain: paint = nothing inside (scan line, chip) can ever be drawn outside the frame */
+    .scanner { position: relative; overflow: hidden; contain: paint; aspect-ratio: 4 / 3; border-radius: 26px; background: var(--hero); color: var(--hero-soft);
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
     .scanner-hint { font-weight: 600; padding: 0 60px; text-align: center; }
     .preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -210,6 +246,15 @@ const MIN_CONFIDENCE = 0.6;
     .scan-line { animation: scan-move 3.2s ease-in-out infinite; }
     @keyframes scan-move { 0%, 100% { top: 12%; } 50% { top: 84%; } }
     @media (prefers-reduced-motion: reduce) { .scan-line { animation: none; } }
+    .best { position: relative; z-index: 2; margin: -70px 14px 0; display: flex; gap: 14px; align-items: center; padding: 12px; text-align: left;
+      border-radius: 22px; border: 2px solid transparent; background: var(--card); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--shadow); }
+    .best.on { border-color: var(--accent); }
+    .best-thumb { width: 76px; height: 76px; flex: none; border-radius: 16px; font-size: 28px; }
+    .best-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+    .best-top { flex-wrap: nowrap; }
+    .best-name { font-family: var(--font-head); font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .analyzing { top: 18px; left: 50%; transform: translateX(-50%); }
+    .found { margin: 8px 2px 0; }
     .mirror { transform: scaleX(-1); } /* front camera looks like a mirror */
     .cam-bar { position: absolute; z-index: 2; left: 0; right: 0; bottom: 18px; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; gap: 10px; }
     .cam-spacer { width: 60px; }
@@ -218,9 +263,8 @@ const MIN_CONFIDENCE = 0.6;
     .shutter:disabled { opacity: 0.5; cursor: default; }
     .phone-only { display: none; }
     @media (hover: none) and (pointer: coarse) { .phone-only { display: inline-flex; } }
-    .file-btn { flex: 1; margin: 0; color: var(--text); font-size: 14px; }
+    .file-btn { flex: 1 1 150px; margin: 0; color: var(--text); font-size: 14px; }
     .grow-btn { flex: 1; }
-    .file-btn { flex: 1 1 150px; }
     .pred { display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px;
       border-radius: 14px; border: 2px solid var(--border); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
     .pred.on { border-color: var(--accent); background: var(--sel); }
@@ -240,10 +284,11 @@ const MIN_CONFIDENCE = 0.6;
     .nutri .num { font-size: 18px; }
   `,
 })
-export class AddMealPage implements OnDestroy {
+export class AddMealPage implements OnInit, OnDestroy {
   protected lang = inject(LanguageService);
   private api = inject(ApiService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
 
   readonly mealTypes: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
   protected readonly initial = initial;
@@ -265,6 +310,36 @@ export class AddMealPage implements OnDestroy {
   manualOpen = signal(false);
   query = '';
   results = signal<Dish[]>([]);
+  searching = signal(false);
+  private searches = new Subject<string>(); // every keystroke; debounced + only the latest answer counts
+
+  /** The AI's best guess, shown as the card over the photo (only when it is sure enough). */
+  readonly best = computed(() => {
+    const p = this.predictions()[0];
+    return p?.dish && p.confidence >= MIN_CONFIDENCE ? { dish: p.dish, confidence: p.confidence } : null;
+  });
+
+  constructor() {
+    this.searches
+      .pipe(
+        debounceTime(SEARCH_DELAY_MS),
+        // switchMap cancels the previous request, so a slow old answer never replaces a newer one
+        switchMap((term) => this.api.allDishes(term).pipe(catchError(() => of([] as Dish[])))),
+        takeUntilDestroyed(),
+      )
+      .subscribe((list) => {
+        this.results.set(list);
+        this.searching.set(false);
+      });
+  }
+
+  /** /add-meal?dish=12 (the arrow on a dish card): start with that dish already chosen. */
+  ngOnInit(): void {
+    const id = Number(this.route.snapshot.queryParamMap.get('dish'));
+    if (id > 0) {
+      this.api.dish(id).subscribe({ next: (d) => this.select(d, null), error: () => {} });
+    }
+  }
 
   // Camera (getUserMedia) state
   cameraOn = signal(false); // the camera panel is shown in the frame
@@ -336,13 +411,10 @@ export class AddMealPage implements OnDestroy {
     this.searchDishes();
   }
 
-  /** Runs on every keystroke in the search box. */
+  /** Runs on every keystroke in the search box: the server searches all dishes (see constructor). */
   searchDishes(): void {
-    const term = this.query;
-    this.api.dishes(term).subscribe((page) => {
-      // Ignore a slow answer if the user has typed something else since then
-      if (term === this.query) this.results.set(page.results);
-    });
+    this.searching.set(true);
+    this.searches.next(this.query);
   }
 
   /** The − / + buttons next to the portion (never below 10 g). */

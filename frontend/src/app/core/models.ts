@@ -135,3 +135,26 @@ export interface GlobalSearchResult {
   meals: Meal[];
   nutritionists: PublicUser[];
 }
+
+/**
+ * GET /api/profile/health/ (sprint, Nurasyl). Only the fields the frontend shows so far.
+ * The endpoint may not exist yet: ApiService.healthProfile() then returns null.
+ */
+export interface HealthProfile {
+  sex: 'male' | 'female' | null;
+  birth_date: string | null; // YYYY-MM-DD
+  height_cm: number | null;
+  weight_kg: string | number | null;
+}
+
+/** GET /api/water/?date= (sprint, Nurasyl). May not exist yet: ApiService.water() then returns null. */
+export interface WaterDay {
+  date: string;
+  amount_ml: number;
+  goal_ml: number;
+}
+
+/** POST /api/ai/coach/ (sprint, Nurasyl): Gemini answer in the user's language. */
+export interface CoachAnswer {
+  answer: string;
+}

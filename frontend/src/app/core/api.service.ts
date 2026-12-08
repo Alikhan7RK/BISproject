@@ -1,14 +1,18 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { EMPTY, Observable, catchError, expand, forkJoin, map, of, reduce, switchMap } from 'rxjs';
 
 import { environment } from '../../environments/environment';
+import { localDay } from './ui';
 import {
   Client,
+  CoachAnswer,
   DayCalories,
   DaySummary,
   Dish,
   DishCategory,
   GlobalSearchResult,
+  HealthProfile,
   Meal,
   MealType,
   NutritionGoal,
@@ -16,6 +20,7 @@ import {
   Prediction,
   PublicUser,
   Recommendation,
+  WaterDay,
 } from './models';
 
 /** All calls to the NutriScan REST API in one place. */
@@ -32,6 +37,27 @@ export class ApiService {
     let params = new HttpParams().set('search', search);
     if (category) params = params.set('category', category);
     return this.http.get<Paginated<Dish>>(`${this.api}/dishes/`, { params });
+  }
+  /**
+   * ALL matching dishes, not only the first page: the API returns 20 per page, so we read page 1,
+   * then ask for the remaining pages at the same time and glue the results together.
+   */
+  allDishes(search = '', category?: number): Observable<Dish[]> {
+    let params = new HttpParams().set('search', search);
+    if (category) params = params.set('category', category);
+    const page = (n: number) =>
+      this.http.get<Paginated<Dish>>(`${this.api}/dishes/`, { params: params.set('page', n) });
+    return page(1).pipe(
+      switchMap((first) => {
+        const pages = Math.ceil(first.count / (first.results.length || 1));
+        if (!first.next || pages <= 1) return of(first.results);
+        const rest = Array.from({ length: pages - 1 }, (_, i) => page(i + 2));
+        return forkJoin(rest).pipe(map((more) => first.results.concat(...more.map((p) => p.results))));
+      }),
+    );
+  }
+  dish(id: number) {
+    return this.http.get<Dish>(`${this.api}/dishes/${id}/`);
   }
 
   // Meals
@@ -57,6 +83,24 @@ export class ApiService {
     if (data.photo) form.append('photo', data.photo);
     return this.http.post<Meal>(`${this.api}/meals/`, form);
   }
+  /**
+   * All my meals eaten on or after `start` (YYYY-MM-DD), newest first. The list is paginated
+   * (20 per page) and sorted newest first, so we read page after page until a page reaches
+   * a meal older than `start` (or there are no more pages). Used by Analytics (up to 90 days).
+   */
+  mealsSince(start: string): Observable<Meal[]> {
+    // Page numbers, not the absolute `next` URL: the interceptor adds the token only to apiUrl requests
+    let n = 1;
+    const page = () =>
+      this.http.get<Paginated<Meal>>(`${this.api}/meals/`, { params: new HttpParams().set('page', n++) });
+    const isOld = (m: Meal) => localDay(m.eaten_at) < start;
+    return page().pipe(
+      // keep loading the next page while this page is still inside the period
+      expand((p) => (p.next && !p.results.some(isOld) ? page() : EMPTY)),
+      reduce((all, p) => all.concat(p.results), [] as Meal[]),
+      map((all) => all.filter((m) => !isOld(m))),
+    );
+  }
   deleteMeal(id: number) {
     return this.http.delete(`${this.api}/meals/${id}/`);
   }
@@ -77,6 +121,23 @@ export class ApiService {
   }
   updateGoal(data: Partial<NutritionGoal>) {
     return this.http.patch<NutritionGoal>(`${this.api}/goal/`, data);
+  }
+
+  /** Health profile (height, birth date...). null if not filled in yet (404) or the endpoint is missing. */
+  healthProfile(): Observable<HealthProfile | null> {
+    return this.http.get<HealthProfile>(`${this.api}/profile/health/`).pipe(catchError(() => of(null)));
+  }
+
+  // Water (sprint endpoint): null if it does not exist yet or fails, so the card just stays hidden
+  water(date: string): Observable<WaterDay | null> {
+    return this.http
+      .get<WaterDay>(`${this.api}/water/`, { params: new HttpParams().set('date', date) })
+      .pipe(catchError(() => of(null)));
+  }
+
+  // AI coach (Gemini, called only from Django). Errors are handled by the page (calm message).
+  coach(message: string) {
+    return this.http.post<CoachAnswer>(`${this.api}/ai/coach/`, { message });
   }
 
   // AI food recognition

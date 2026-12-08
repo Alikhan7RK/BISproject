@@ -12,7 +12,10 @@
     "menu": "Menu",
     "darkMode": "Dark mode",
     "language": "Language",
-    "unread": "{{n}} unread"
+    "unread": "{{n}} unread",
+    "home": "Home",
+    "analytics": "Analytics",
+    "coach": "AI Coach"
   },
   "auth": {
     "loginTitle": "Log in to NutriScan",
@@ -55,7 +58,14 @@
     "mealsCount": "{{n}} of 4 meals",
     "manual": "chosen manually",
     "addMealType": "Add {{type}}",
-    "ringLabel": "{{eaten}} of {{goal}} kcal eaten"
+    "ringLabel": "{{eaten}} of {{goal}} kcal eaten",
+    "seeAnalytics": "See analytics",
+    "heroSub": "Smart nutrition with AI. Real results.",
+    "trackMeal": "Track your meal",
+    "todaysCalories": "Today's calories",
+    "last7": "Last 7 days",
+    "water": "Water",
+    "litres": "L"
   },
   "nutrients": {
     "protein": "Protein",
@@ -97,7 +107,11 @@
     "cameraDenied": "Camera access was denied. Allow it in the browser settings, or upload a photo instead.",
     "cameraNotFound": "No camera found on this device. Upload a photo instead.",
     "cameraUnsupported": "The camera is not available here (it needs HTTPS or localhost). Upload a photo instead.",
-    "cameraFailed": "Could not start the camera. Upload a photo instead."
+    "cameraFailed": "Could not start the camera. Upload a photo instead.",
+    "analyzing": "Analyzing your meal…",
+    "p": "P",
+    "c": "C",
+    "f": "F"
   },
   "common": {
     "save": "Save",
@@ -113,7 +127,9 @@
     "cancel": "Cancel"
   },
   "dishes": {
-    "allCategories": "All categories"
+    "allCategories": "All categories",
+    "count": "{{n}} dishes",
+    "logDish": "Add {{name}} to my meals"
   },
   "search": {
     "myMeals": "My meals",
@@ -148,7 +164,15 @@
     "chooseNutritionist": "Choose a nutritionist",
     "change": "Change",
     "choose": "Choose",
-    "searchNutritionist": "Search nutritionists"
+    "searchNutritionist": "Search nutritionists",
+    "personalInfo": "Personal info",
+    "notChosen": "Not chosen",
+    "weight": "Weight",
+    "height": "Height",
+    "age": "Age",
+    "kg": "kg",
+    "cm": "cm",
+    "years": "y"
   },
   "goal": {
     "lose": "Lose weight",
@@ -174,5 +198,83 @@
     "recList": "Recommendations for this client",
     "read": "read",
     "unread": "not read yet"
+  },
+  "analytics": {
+    "title": "Analytics",
+    "period": "Period",
+    "avgKcal": "Average per day",
+    "daysOnGoal": "{{n}} of {{total}} days within goal",
+    "noData": "No meals in this period yet",
+    "macros": "Macros",
+    "macrosHint": "Share of calories from protein, carbs and fat",
+    "w1": "1W",
+    "m1": "1M",
+    "m3": "3M",
+    "trend": "Nutrition trend",
+    "topFoods": "Top foods",
+    "times": "{{n}}×",
+    "progress": "Your progress",
+    "goalAchieved": "within goal",
+    "insightsTitle": "Personal AI insights",
+    "insightsText": "Ask the coach what to change this week.",
+    "caloriesKcal": "Calories, kcal",
+    "proteinG": "Protein, g"
+  },
+  "coach": {
+    "sideText": "Ask about your food",
+    "ask": "Ask now",
+    "badge": "AI",
+    "intro": "Hi! I know what you ate today and your goal. Ask me anything about your food.",
+    "q1": "What should I eat for dinner?",
+    "q2": "How much protein do I still need today?",
+    "q3": "Is my day balanced?",
+    "placeholder": "Ask the AI coach…",
+    "send": "Send",
+    "unavailable": "The AI coach is not available right now. Everything else works as usual, so please try again later."
+  },
+  "topbar": {
+    "searchPlaceholder": "Search dishes, meals, nutritionists…",
+    "account": "Account menu"
+  },
+  "date": {
+    "long": "{{weekday}}, {{day}} {{month}}",
+    "short": "{{day}} {{month}}",
+    "months": {
+      "1": "January",
+      "2": "February",
+      "3": "March",
+      "4": "April",
+      "5": "May",
+      "6": "June",
+      "7": "July",
+      "8": "August",
+      "9": "September",
+      "10": "October",
+      "11": "November",
+      "12": "December"
+    },
+    "monthsShort": {
+      "1": "Jan",
+      "2": "Feb",
+      "3": "Mar",
+      "4": "Apr",
+      "5": "May",
+      "6": "Jun",
+      "7": "Jul",
+      "8": "Aug",
+      "9": "Sep",
+      "10": "Oct",
+      "11": "Nov",
+      "12": "Dec"
+    },
+    "weekdays": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    }
   }
 }
