@@ -239,6 +239,8 @@
     "sideText": "Ask about your food",
     "ask": "Ask now",
     "badge": "AI",
+    "sourceGemini": "Gemini",
+    "sourceBasic": "Basic tips",
     "intro": "Hi! I know what you ate today and your goal. Ask me anything about your food.",
     "q1": "What should I eat for dinner?",
     "q2": "How much protein do I still need today?",

@@ -1,5 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { Component, ElementRef, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import {
+  Component, ElementRef, OnDestroy, OnInit, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -39,6 +41,22 @@ interface CoachMessage {
   text?: string;
   key?: string;
   error?: boolean;
+  source?: 'gemini' | 'basic'; // small label under an answer
+}
+
+const COACH_INTRO: CoachMessage = { from: 'ai', key: 'coach.intro' };
+
+/** The saved chat for this key, or just the intro (nothing saved yet, or broken data). */
+function readCoachLog(key: string): CoachMessage[] {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    if (Array.isArray(saved) && saved.length && saved.every((m) => m && (m.from === 'me' || m.from === 'ai'))) {
+      return saved;
+    }
+  } catch {
+    // invalid JSON: start fresh
+  }
+  return [COACH_INTRO];
 }
 
 @Component({
@@ -217,9 +235,14 @@ interface CoachMessage {
           <h2>{{ 'nav.coach' | translate }}</h2>
           <span class="chip accent">{{ 'coach.badge' | translate }}</span>
         </div>
-        <div class="coach-log" aria-live="polite">
+        <div class="coach-log" aria-live="polite" #coachLogBox>
           @for (m of coachLog(); track $index) {
-            <div class="bubble" [class.me]="m.from === 'me'" [class.err]="m.error">{{ m.key ? (m.key | translate) : m.text }}</div>
+            <div class="bubble" [class.me]="m.from === 'me'" [class.err]="m.error">
+              {{ m.key ? (m.key | translate) : m.text }}
+              @if (m.source) {
+                <span class="coach-src">{{ (m.source === 'basic' ? 'coach.sourceBasic' : 'coach.sourceGemini') | translate }}</span>
+              }
+            </div>
           }
           @if (coachBusy()) { <div class="bubble typing" [attr.aria-label]="'common.loading' | translate"><span></span><span></span><span></span></div> }
         </div>
@@ -253,6 +276,7 @@ interface CoachMessage {
     .dash-bottom .card { margin: 0; min-width: 0; }
     .week { flex: 3 1 420px; }
     .coach-card { flex: 2 1 320px; scroll-margin-top: 90px; display: flex; flex-direction: column; gap: 12px; }
+    .coach-src { display: block; margin-top: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; opacity: 0.65; }
     .chart-box { position: relative; height: 260px; }
   `,
 })
@@ -278,11 +302,18 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   // AI coach chat
   readonly quickQuestions = ['coach.q1', 'coach.q2', 'coach.q3'];
-  coachLog = signal<CoachMessage[]>([{ from: 'ai', key: 'coach.intro' }]);
+  coachLog = signal<CoachMessage[]>([COACH_INTRO]);
+  /** sessionStorage key: one chat per user and per day, so F5 keeps it (null until the user is known). */
+  private readonly coachKey = computed(() => {
+    const id = this.auth.user()?.id;
+    return id ? `nutriscan.coach.${id}.${localToday()}` : null;
+  });
+  private coachLoadedFor: string | null = null;
   coachBusy = signal(false);
   coachText = '';
 
   private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('weekChart');
+  private coachLogBox = viewChild<ElementRef<HTMLElement>>('coachLogBox');
   private week: DayCalories[] = [];
   private chart: Chart | null = null;
 
@@ -372,6 +403,30 @@ export class DashboardPage implements OnInit, OnDestroy {
   readonly nowType = signal(mealTypeForNow());
 
   constructor() {
+    // Coach chat: keep the newest message visible. Runs AFTER Angular drew the change
+    // (my question, the "..." bubble, the answer, a restored chat), so scrollHeight is up to date.
+    afterRenderEffect(() => {
+      this.coachLog();
+      this.coachBusy();
+      const box = this.coachLogBox()?.nativeElement;
+      if (box) box.scrollTop = box.scrollHeight;
+    });
+    // AI coach chat in sessionStorage (per user + per day): restore it once, then save every change
+    effect(() => {
+      const key = this.coachKey();
+      const log = this.coachLog();
+      if (!key) return;
+      if (this.coachLoadedFor !== key) {
+        this.coachLoadedFor = key;
+        this.coachLog.set(readCoachLog(key)); // runs this effect again, which then saves
+        return;
+      }
+      try {
+        sessionStorage.setItem(key, JSON.stringify(log));
+      } catch {
+        // storage full or blocked: the chat still works, it just won't survive F5
+      }
+    });
     // Redraw the chart with new labels when the user switches EN / RU / KZ
     this.translate.onLangChange.pipe(takeUntilDestroyed()).subscribe(() => this.drawChart());
     // ...and with new colours when the user switches light / dark
@@ -422,7 +477,7 @@ export class DashboardPage implements OnInit, OnDestroy {
     this.coachBusy.set(true);
     this.api.coach(message).subscribe({
       next: (res) => {
-        this.coachLog.update((log) => [...log, { from: 'ai', text: res.answer }]);
+        this.coachLog.update((log) => [...log, { from: 'ai', text: res.answer, source: res.source ?? 'gemini' }]);
         this.coachBusy.set(false);
       },
       error: () => {

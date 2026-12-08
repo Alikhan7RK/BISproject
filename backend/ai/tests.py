@@ -2,6 +2,7 @@
 
 import io
 import json
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.core.cache import cache
@@ -14,7 +15,9 @@ from PIL import Image
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from nutrition.models import Dish, Meal
+import ai.gemini as gemini_module
+from ai.basic_coach import LOCAL_CATEGORY, TEXTS, is_food_question, suggest_dishes
+from nutrition.models import Dish, Meal, NutritionGoal
 
 PLOV_ANSWER = {
     "is_food": True, "name": "Plov", "name_ru": "Плов", "name_kk": "Палау", "calories_100g": 180,
@@ -59,6 +62,7 @@ class AiTests(TestCase):
 
     def setUp(self):
         cache.clear()  # coach limit counter
+        gemini_module._out_of_quota_until.clear()  # remembered daily quotas
         self.client = APIClient()
         self.client.force_authenticate(User.objects.get(username="demo"))
         # Fake Gemini client + no real 1 s sleep between retries
@@ -160,17 +164,96 @@ class AiTests(TestCase):
     @override_settings(GEMINI_FALLBACK_MODEL="lite-model,big-model")
     def test_fallback_list_all_out_of_quota(self):
         self.gemini.models.generate_content.side_effect = [daily_quota_used_up()] * 3
-        res = self.client.post("/api/ai/coach/", {"message": "Dinner?"}, format="json")
+        res = self.recognize()
         self.assertEqual(res.status_code, 503)
         self.assertIn("daily limit", res.data["detail"])
         self.assertEqual(self.models_called(), ["main-model", "lite-model", "big-model"])
 
     def test_daily_quota_everywhere_says_so(self):
         self.gemini.models.generate_content.side_effect = [daily_quota_used_up(), daily_quota_used_up()]
-        res = self.client.post("/api/ai/coach/", {"message": "Dinner?"}, format="json")
+        res = self.recognize()
         self.assertEqual(res.status_code, 503)
         self.assertIn("daily limit", res.data["detail"])
         self.assertEqual(self.models_called(), ["main-model", "lite-model"])
+
+    @override_settings(GEMINI_FALLBACK_MODEL="lite-model,big-model,last-model")
+    def test_real_chain_of_8_dec(self):
+        """Regression (8 Dec, 2nd bug): the exact errors of the real call. gemini-3.8-flash said
+        'Thinking level MINIMAL is not supported' (400) and that 400 stopped the whole chain."""
+        thinking_400 = errors.APIError(400, {"error": {
+            "code": 400, "status": "INVALID_ARGUMENT",
+            "message": "Thinking level MINIMAL is not supported for this model. Please retry with other thinking level.",
+        }})
+        self.gemini.models.generate_content.side_effect = [
+            daily_quota_used_up(),        # main: quota -> next model
+            busy(), busy(),               # lite: 503 + retry -> next model
+            thinking_400,                 # big: "minimal" rejected -> same model with "low"
+            answer("Grilled fish and salad."),
+        ]
+        res = self.client.post("/api/ai/coach/", {"message": "Dinner?"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.data, {"answer": "Grilled fish and salad.", "source": "gemini"})
+        calls = self.gemini.models.generate_content.call_args_list
+        self.assertEqual(self.models_called(), ["main-model", "lite-model", "lite-model", "big-model", "big-model"])
+        levels = [str(c.kwargs["config"].thinking_config.thinking_level).lower() for c in calls[-2:]]
+        self.assertTrue("minimal" in levels[0] and "low" in levels[1], levels)
+
+    @override_settings(GEMINI_FALLBACK_MODEL="lite-model")
+    def test_other_model_error_or_empty_answer_tries_next_model(self):
+        not_found = errors.APIError(404, {"error": {"code": 404, "status": "NOT_FOUND", "message": "model not found"}})
+        self.gemini.models.generate_content.side_effect = [not_found, answer("Eat soup.")]
+        self.assertEqual(self.client.post("/api/ai/coach/", {"message": "?"}, format="json").data["source"], "gemini")
+        self.gemini.models.generate_content.reset_mock()
+        self.gemini.models.generate_content.side_effect = [answer(""), answer("Eat soup.")]
+        res = self.client.post("/api/ai/coach/", {"message": "?"}, format="json")
+        self.assertEqual(res.data["answer"], "Eat soup.")
+        self.assertEqual(self.models_called(), ["main-model", "lite-model"])
+
+    def test_daily_quota_is_remembered_until_pacific_midnight(self):
+        coach = lambda: self.client.post("/api/ai/coach/", {"message": "Dinner?"}, format="json")
+        self.gemini.models.generate_content.side_effect = [daily_quota_used_up(), answer("A")]
+        self.assertEqual(coach().data["answer"], "A")
+        self.assertEqual(self.models_called(), ["main-model", "lite-model"])
+
+        # next call: the used-up model is skipped without a request
+        self.gemini.models.generate_content.reset_mock()
+        self.gemini.models.generate_content.side_effect = [answer("B")]
+        self.assertEqual(coach().data["answer"], "B")
+        self.assertEqual(self.models_called(), ["lite-model"])
+
+        # after 00:00 Pacific the model is asked again
+        until = gemini_module._out_of_quota_until["main-model"]
+        self.assertEqual((until.hour, until.minute, str(until.tzinfo)), (0, 0, "America/Los_Angeles"))
+        self.gemini.models.generate_content.reset_mock()
+        self.gemini.models.generate_content.side_effect = [answer("C")]
+        with patch("ai.gemini._pacific_now", return_value=until + timedelta(minutes=1)):
+            self.assertEqual(coach().data["answer"], "C")
+        self.assertEqual(self.models_called(), ["main-model"])
+
+    @override_settings(GEMINI_COACH_BUDGET_S=15, GEMINI_MODEL_TIMEOUT_S=10, GEMINI_FALLBACK_MODEL="lite-model,big-model")
+    def test_time_budget_stops_the_chain_and_gives_basic_tips(self):
+        """Every request 'takes' 9 s on a fake clock: after the 2nd one the 15 s budget is spent."""
+        clock = {"now": 0.0}
+
+        def slow_busy(**kwargs):
+            clock["now"] += 9
+            raise busy()
+
+        self.gemini.models.generate_content.side_effect = slow_busy
+        with patch("ai.gemini._clock", side_effect=lambda: clock["now"]):
+            res = self.client.post("/api/ai/coach/", {"message": "What should I eat?"}, format="json")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["source"], "basic")
+        # t=0: main (9 s, busy) -> t=9: retry main with the 6 s left -> t=18: over budget, stop
+        self.assertEqual(self.models_called(), ["main-model", "main-model"])
+        timeouts = [c.kwargs["config"].http_options.timeout for c in self.gemini.models.generate_content.call_args_list]
+        self.assertEqual(timeouts, [10_000, 6_000])  # per model 10 s, then only what is left
+
+    @override_settings(GEMINI_FALLBACK_MODEL="lite-model")
+    def test_timeout_tries_next_model(self):
+        self.gemini.models.generate_content.side_effect = [TimeoutError("read timeout"), answer("Soup.")]
+        res = self.client.post("/api/ai/coach/", {"message": "Dinner?"}, format="json")
+        self.assertEqual(res.data, {"answer": "Soup.", "source": "gemini"})
 
     def test_bad_json_returns_503(self):
         self.gemini.models.generate_content.return_value = answer("I think it is plov")
@@ -187,9 +270,12 @@ class AiTests(TestCase):
         self.assertEqual(APIClient().post("/api/ai/coach/", {"message": "hi"}).status_code, 401)
 
     @override_settings(GEMINI_API_KEY="")
-    def test_no_key_returns_503(self):
+    def test_no_key(self):
+        """recognize: 503 (the frontend uses our CNN alone); coach: basic tips instead of an error."""
         self.assertEqual(self.recognize().status_code, 503)
-        self.assertEqual(self.client.post("/api/ai/coach/", {"message": "hi"}, format="json").status_code, 503)
+        res = self.client.post("/api/ai/coach/", {"message": "hi"}, format="json")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["source"], "basic")
         self.gemini.models.generate_content.assert_not_called()
 
     # --- save a Gemini answer as a dish ---
@@ -238,12 +324,79 @@ class AiTests(TestCase):
 
         res = self.client.post("/api/ai/coach/", {"message": "What should I eat for dinner?"}, format="json")
         self.assertEqual(res.status_code, 200, res.content)
-        self.assertEqual(res.data, {"answer": "Кешкі асқа салат жеңіз."})
+        self.assertEqual(res.data, {"answer": "Кешкі асқа салат жеңіз.", "source": "gemini"})
         call = self.gemini.models.generate_content.call_args.kwargs
         self.assertEqual(call["contents"], "What should I eat for dinner?")
         system = call["config"].system_instruction
         self.assertIn("Kazakh", system)
         self.assertIn(Dish.objects.get(ml_label="manty").name_kk or "Manty", system)
+
+    # --- basic coach (every Gemini model failed) ---
+
+    def set_today(self, *, kcal, protein, lang="en", meals=()):
+        """demo user: a known goal, language and exactly these meals today [(ml_label, grams)]."""
+        user = User.objects.get(username="demo")
+        user.preferred_language = lang
+        user.save()
+        self.client.force_authenticate(user)
+        Meal.objects.filter(user=user).delete()
+        NutritionGoal.objects.filter(user=user).update(daily_calories=kcal, daily_protein=protein)
+        for label, grams in meals:
+            Meal.objects.create(user=user, dish=Dish.objects.get(ml_label=label), portion_grams=grams,
+                                eaten_at=timezone.now())
+        self.gemini.models.generate_content.side_effect = [busy()] * 10  # every model stays busy
+
+    def ask_basic(self):
+        res = self.client.post("/api/ai/coach/", {"message": "What should I eat?"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.data["source"], "basic")
+        return res.data["answer"]
+
+    def test_basic_coach_kcal_and_protein_left_with_local_dishes_first(self):
+        self.set_today(kcal=1500, protein=90)
+        text = self.ask_basic()
+        self.assertTrue(text.startswith("You have 1,500 kcal and 90 g protein left for today."), text)
+        self.assertIn("Good options:", text)
+        dishes, fits = suggest_dishes(1500)
+        self.assertTrue(fits)
+        self.assertEqual(len(dishes), 2)
+        self.assertEqual(dishes[0].category.name_en, LOCAL_CATEGORY)
+        self.assertEqual(dishes[0].ml_label, "shashlik")  # most protein per kcal among local dishes
+        for d in dishes:
+            self.assertIn(d.name_en, text)
+            self.assertLessEqual(float(d.calories) * d.default_portion_grams / 100, 1500)
+
+    def test_basic_coach_over_goal_in_kazakh(self):
+        self.set_today(kcal=300, protein=50, lang="kk", meals=[("manty", 250)])  # 575 kcal
+        text = self.ask_basic()
+        self.assertIn("275 ккал асып кеттіңіз", text)
+        self.assertIn("Қарныңыз ашса:", text)
+        self.assertNotIn(Dish.objects.get(ml_label="manty").name_kk, text)  # not what was eaten today
+
+    def test_basic_coach_russian_numbers(self):
+        self.set_today(kcal=2400, protein=120, lang="ru", meals=[("pizza", 100)])  # 266 kcal
+        text = self.ask_basic()
+        self.assertTrue(text.startswith("На сегодня осталось 2 134 ккал"), text)
+
+    def test_food_question_detection(self):
+        quick_questions = [  # the chips on the dashboard, en / ru / kk
+            "What should I eat for dinner?", "How much protein do I still need today?", "Is my day balanced?",
+            "Что съесть на ужин?", "Сколько белка мне ещё нужно сегодня?", "Сбалансирован ли мой день?",
+            "Кешкі асқа не жеген дұрыс?", "Бүгін маған тағы қанша ақуыз керек?", "Бүгінгі рационым теңгерімді ме?",
+        ]
+        for q in quick_questions:
+            self.assertTrue(is_food_question(q), q)
+        for q in ("What's the weather tomorrow?", "Кто выиграл матч вчера?", "Ертең ауа райы қандай болады?",
+                  "Tell me a joke"):
+            self.assertFalse(is_food_question(q), q)
+
+    def test_basic_coach_off_topic_line_first(self):
+        self.set_today(kcal=1500, protein=90, lang="ru")
+        res = self.client.post("/api/ai/coach/", {"message": "Какая завтра погода?"}, format="json")
+        self.assertTrue(res.data["answer"].startswith(TEXTS["ru"]["off_topic"] + " На сегодня осталось"), res.data)
+        # a food question: no extra line
+        res = self.client.post("/api/ai/coach/", {"message": "Что съесть на ужин?"}, format="json")
+        self.assertTrue(res.data["answer"].startswith("На сегодня осталось"), res.data)
 
     def test_coach_empty_message_returns_400(self):
         self.assertEqual(self.client.post("/api/ai/coach/", {"message": "  "}, format="json").status_code, 400)

@@ -197,4 +197,5 @@ export interface WaterDay {
 /** POST /api/ai/coach/ (sprint, Nurasyl): Gemini answer in the user's language. */
 export interface CoachAnswer {
   answer: string;
+  source?: 'gemini' | 'basic'; // basic = rule-based tips when Gemini is not available
 }

@@ -130,9 +130,11 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 # Comma-separated, tried in this order when the main model is busy or out of its daily quota
 GEMINI_FALLBACK_MODEL = os.getenv(
-    "GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite,gemini-3.8-flash,gemini-flash-lite-latest"
+    "GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite,gemini-3.8-flash,gemini-3.5-flash-lite"
 )
-GEMINI_TIMEOUT_S = 30  # one Gemini request; the frontend also gives up after 30 s
+GEMINI_MODEL_TIMEOUT_S = 10  # one request to one model
+GEMINI_COACH_BUDGET_S = 15  # whole model chain for a coach answer, then basic tips
+GEMINI_RECOGNIZE_BUDGET_S = 20  # whole model chain for a photo, then our CNN alone
 COACH_DAILY_LIMIT = 20  # AI coach questions per user per day (protects the API quota)
 
 # Print our own log messages (ai, ml) to the runserver console

@@ -1,8 +1,10 @@
 """
 Gemini endpoints (JWT required, like the whole API):
     POST /api/ai/recognize/  multipart "photo" -> second opinion on a food photo
-    POST /api/ai/coach/      {"message"}       -> {"answer"} from the AI coach
-If Gemini is not available the answer is 503 {"detail": ...}; the app keeps working without it.
+    POST /api/ai/dishes/     Gemini's answer   -> a new (or existing) Dish in "Other"
+    POST /api/ai/coach/      {"message"}       -> {"answer", "source": "gemini" | "basic"}
+If Gemini is not available: recognize answers 503 {"detail": ...}; the coach answers with
+rule-based tips (source "basic"). The app keeps working without Gemini.
 """
 
 import io
@@ -21,12 +23,15 @@ from nutrition.models import Dish, DishCategory
 from nutrition.serializers import DishSerializer
 
 from . import gemini, prompts
+from .basic_coach import basic_answer
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # same limit as /api/ml/recognize/
 # Formats Pillow detects from the file content. .jfif files are JPEG inside.
 IMAGE_MIME_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 NUTRIENT_LIMITS = {"calories_100g": 900, "protein_100g": 100, "fat_100g": 100, "carbs_100g": 100}
 MAX_MESSAGE_CHARS = 500
+# Room for the answer (~120 words, more tokens in RU/KZ) + thinking on models that need "low"
+COACH_MAX_TOKENS = 1500
 NAME_FIELDS = ("name", "name_ru", "name_kk")  # Gemini's dish name in EN / RU / KZ
 MAX_NAME_CHARS = 100
 # Category for dishes added from a Gemini answer (found by name_en, created if missing)
@@ -103,6 +108,7 @@ class AiRecognizeView(APIView):
                 [types.Part.from_bytes(data=data, mime_type=mime), prompts.RECOGNIZE_PROMPT],
                 system="You identify food on photos and estimate nutrition values.",
                 max_tokens=300,
+                budget_s=settings.GEMINI_RECOGNIZE_BUDGET_S,
                 json_schema=prompts.RECOGNIZE_SCHEMA,
             )
             answer = json.loads(text)
@@ -199,8 +205,13 @@ class CoachView(APIView):
 
         try:
             answer = gemini.generate(
-                message, system=prompts.coach_system_prompt(request.user), max_tokens=400
+                message,
+                system=prompts.coach_system_prompt(request.user),
+                max_tokens=COACH_MAX_TOKENS,
+                budget_s=settings.GEMINI_COACH_BUDGET_S,
             )
         except gemini.GeminiUnavailable as exc:
-            return _unavailable(exc)
-        return Response({"answer": answer})
+            # No Gemini model could answer in time: a short rule-based tip from our own data instead
+            gemini.logger.warning("Coach falls back to basic tips: %s", exc)
+            return Response({"answer": basic_answer(request.user, message), "source": "basic"})
+        return Response({"answer": answer, "source": "gemini"})

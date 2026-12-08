@@ -35,23 +35,35 @@ RECOGNIZE_SCHEMA = {
 }
 
 
-def _dish_name(dish, lang):
+def dish_name(dish, lang):
     return getattr(dish, f"name_{lang}", "") or dish.name_en
+
+
+def user_language(user) -> str:
+    return user.preferred_language if user.preferred_language in LANGUAGE_NAMES else "en"
+
+
+def today_summary(user) -> dict:
+    """Today's meals, totals and goal of a user. Used by the Gemini prompt and the basic coach."""
+    now = timezone.localtime()  # Asia/Almaty
+    meals = list(
+        Meal.objects.filter(user=user, eaten_at__date=now.date()).select_related("dish").order_by("eaten_at")
+    )
+    goal, _ = NutritionGoal.objects.get_or_create(user=user)
+    totals = {k: round(sum(getattr(m, k) for m in meals)) for k in ("calories", "protein", "fat", "carbs")}
+    return {"now": now, "meals": meals, "totals": totals, "goal": goal}
 
 
 def coach_system_prompt(user) -> str:
     """System prompt for the AI coach: who the user is and what they ate today."""
-    lang = user.preferred_language if user.preferred_language in LANGUAGE_NAMES else "en"
-    now = timezone.localtime()  # Asia/Almaty
-    today = now.date()
-    meals = Meal.objects.filter(user=user, eaten_at__date=today).select_related("dish").order_by("eaten_at")
-    goal, _ = NutritionGoal.objects.get_or_create(user=user)
+    lang = user_language(user)
+    day = today_summary(user)
+    now, today, goal, totals = day["now"], day["now"].date(), day["goal"], day["totals"]
 
     meal_lines = [
-        f"- {m.meal_type}: {_dish_name(m.dish, lang)}, {m.portion_grams} g, {round(m.calories)} kcal"
-        for m in meals
+        f"- {m.meal_type}: {dish_name(m.dish, lang)}, {m.portion_grams} g, {round(m.calories)} kcal"
+        for m in day["meals"]
     ] or ["- nothing logged yet"]
-    totals = {k: round(sum(getattr(m, k) for m in meals)) for k in ("calories", "protein", "fat", "carbs")}
 
     # TODO(health profile): when HealthProfile exists, add the user's food restrictions and
     # conditions here and tell the coach never to suggest food that breaks the restrictions.

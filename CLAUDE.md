@@ -75,9 +75,11 @@ backend/
     notebooks/train_food_model.ipynb   Colab training notebook
     apps.py          loads the model in a background thread at runserver start (warm-up)
   ai/
-    gemini.py        the ONLY Gemini caller: timeout, retry on 503/429, fallback model, 503 on failure.
-                     Daily-quota 429 skips straight to the fallback (free tier = 20 requests/day/model)
+    gemini.py        the ONLY Gemini caller: model chain (GEMINI_MODEL + GEMINI_FALLBACK_MODEL list), total
+                     time budget (coach 15 s, recognize 20 s, 10 s per request), retry on 503, models with a
+                     used-up daily quota are skipped until 00:00 Pacific (free tier = 20 requests/day/model)
     prompts.py       recognize prompt + JSON schema, coach system prompt (today's meals, goal, language)
+    basic_coach.py   rule-based coach answer (source "basic") when every Gemini model fails
     views.py         POST /api/ai/recognize/ (is_food + EN/RU/KZ names + values + matched_dish),
                      POST /api/ai/dishes/ (save a Gemini answer as a Dish in "Other"), POST /api/ai/coach/ (20/day)
 frontend/
