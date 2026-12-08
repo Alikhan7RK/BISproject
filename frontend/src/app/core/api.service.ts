@@ -8,6 +8,8 @@ import {
   AiPlanResult,
   AiRecognition,
   BarcodeProduct,
+  LabelReading,
+  ManualProductInput,
   ChatMessage,
   ChatThread,
   Client,
@@ -218,6 +220,18 @@ export class ApiService {
   /** Creates (or reuses) the dish for this barcode, so it can be logged like any dish. */
   addBarcodeDish(code: string) {
     return this.http.post<Dish>(`${this.api}/barcode/${code}/add/`, {});
+  }
+
+  /** An unknown product typed in from its label: creates the dish with this barcode (reused if it exists). */
+  addManualBarcodeDish(product: ManualProductInput) {
+    return this.http.post<Dish>(`${this.api}/barcode/add/`, product);
+  }
+
+  /** Gemini reads a nutrition label photo (503 = AI busy / quota out, 422 = no label on the photo). */
+  aiLabel(photo: File) {
+    const form = new FormData();
+    form.append('photo', photo);
+    return this.http.post<LabelReading>(`${this.api}/ai/label/`, form).pipe(timeout(GEMINI_TIMEOUT_MS));
   }
 
   // AI food recognition

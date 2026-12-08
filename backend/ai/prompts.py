@@ -35,6 +35,31 @@ RECOGNIZE_SCHEMA = {
 }
 
 
+LABEL_PROMPT = """You read nutrition labels on food packages. Look at the photo.
+If it does NOT show a nutrition facts table (or it is unreadable): answer is_label=false and set every other field to null.
+Otherwise read the values of the table:
+- kcal = energy in kcal (if only kJ is printed, divide kJ by 4.184), protein, fat, carbs = grams.
+- Use the column "per 100 g" or "per 100 ml" and set per to "100g" or "100ml".
+- If the table only shows values per portion and the portion weight is printed, convert them to per 100 g (or 100 ml).
+- name = the product name if it is visible on the photo (short, as printed), otherwise null.
+Copy the numbers exactly as printed; do not guess values that are not on the label (use null).
+Answer only with JSON."""
+
+# JSON schema Gemini must follow for the label answer
+LABEL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "is_label": {"type": "boolean"},
+        "name": {"type": ["string", "null"]},
+        "kcal": {"type": ["number", "null"]},
+        "protein": {"type": ["number", "null"]},
+        "fat": {"type": ["number", "null"]},
+        "carbs": {"type": ["number", "null"]},
+        "per": {"type": ["string", "null"]},
+    },
+    "required": ["is_label", "name", "kcal", "protein", "fat", "carbs", "per"],
+}
+
 def dish_name(dish, lang):
     return getattr(dish, f"name_{lang}", "") or dish.name_en
 

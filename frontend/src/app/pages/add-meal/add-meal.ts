@@ -17,6 +17,7 @@ import {
   successFeedback,
   takeStill,
 } from '../../core/barcode-decoder';
+import { BarcodeConfirmer, validateGtin } from '../../core/gtin';
 import { NumPipe } from '../../shared/num.pipe';
 import { BarcodeLookup, BarcodeResult } from './barcode-result';
 
@@ -85,7 +86,7 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
               <!-- the guide box = the area decoded first (GUIDE in core/barcode-decoder.ts) -->
               <span class="bc-aim" aria-hidden="true"></span>
               @if (stream()) {
-                <span class="float-chip bc-chip" role="status"><span class="pulse" aria-hidden="true"></span>{{ (readingStill() ? 'barcode.readingPhoto' : 'barcode.searching') | translate }}</span>
+                <span class="float-chip bc-chip" role="status"><span class="pulse" aria-hidden="true"></span>{{ (readingStill() ? 'barcode.readingPhoto' : holdStill() ? 'barcode.holdStill' : 'barcode.searching') | translate }}</span>
               }
             }
             <div class="cam-bar">
@@ -216,7 +217,7 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
         <!-- Barcode: the product card, like the recognition results (hidden once its dish is chosen) -->
         @if (barcodeLookup(); as l) {
           @if (!selected()) {
-            <app-barcode-result [lookup]="l" (picked)="onBarcodeDish($event)" (manual)="barcodeToManual()" (retry)="restartBarcode()" />
+            <app-barcode-result [lookup]="l" [search]="searchCode" (picked)="onBarcodeDish($event)" (manual)="barcodeToManual()" (retry)="restartBarcode()" />
           }
         }
         <!-- No food on the photo (Gemini says so, or our model is very unsure and Gemini is unavailable) -->
@@ -755,6 +756,8 @@ export class AddMealPage implements OnInit, OnDestroy {
   barcodeShot = signal<{ url: string; code: string } | null>(null); // frame where it was found
   barcodeNote = signal(''); // e.g. "Couldn't read the barcode" (translation key)
   readingStill = signal(false); // a still photo / uploaded image is being decoded
+  holdStill = signal(false); // a code was read once, waiting for the same code a second time
+  private confirmer = new BarcodeConfirmer(); // the "read it twice" rule (core/gtin.ts)
   private scanTimer: ReturnType<typeof setTimeout> | null = null;
   private lastLog = 0;
 
@@ -764,6 +767,8 @@ export class AddMealPage implements OnInit, OnDestroy {
     this.barcodeNote.set('');
     this.codeError.set('');
     this.readingStill.set(false);
+    this.holdStill.set(false);
+    this.confirmer.reset();
     this.typedCode = '';
   }
 
@@ -771,6 +776,8 @@ export class AddMealPage implements OnInit, OnDestroy {
    * Live decoding: every SCAN_EVERY_MS one video frame goes through the decoder pipeline
    * (core/barcode-decoder.ts). `run` = the camera run it belongs to: when the camera stops,
    * camRun changes and the loop ends by itself.
+   * One frame is not enough: a code counts only when it is read twice in a row (BarcodeConfirmer),
+   * so a single misread like "25543315" from a curved can is never looked up.
    */
   private async startBarcodeLoop(run: number): Promise<void> {
     let decoder;
@@ -782,6 +789,7 @@ export class AddMealPage implements OnInit, OnDestroy {
       return;
     }
     console.info(`[barcode] scanning, BarcodeDetector: ${decoder.hasNative ? 'yes' : 'no (ZXing only)'}`);
+    this.confirmer.reset();
     const tick = async () => {
       this.scanTimer = null;
       if (run !== this.camRun) return;
@@ -790,11 +798,15 @@ export class AddMealPage implements OnInit, OnDestroy {
         const started = performance.now();
         const res = await decoder.decode(video, video.videoWidth, video.videoHeight);
         if (run !== this.camRun) return;
-        if (res.code) {
-          this.onBarcode(res.code, res.method, snapshotUrl(video, video.videoWidth, video.videoHeight));
+        const now = performance.now();
+        if (res.code) console.info(`[barcode] read ${res.code} (${res.method})`);
+        const accepted = this.confirmer.push(res.code, now);
+        this.holdStill.set(this.confirmer.waiting);
+        if (accepted) {
+          this.onBarcode(accepted, 'read twice in a row', snapshotUrl(video, video.videoWidth, video.videoHeight));
           return;
         }
-        this.logMiss(res, `${video.videoWidth}x${video.videoHeight} frame`, performance.now() - started);
+        if (!res.code) this.logMiss(res, `${video.videoWidth}x${video.videoHeight} frame`, now - started);
       }
       this.scanTimer = setTimeout(tick, SCAN_EVERY_MS);
     };
@@ -819,6 +831,7 @@ export class AddMealPage implements OnInit, OnDestroy {
     console.info(`[barcode] found ${code} (${method})`);
     successFeedback();
     this.stopCamera();
+    this.holdStill.set(false);
     this.barcodeShot.set(shotUrl ? { url: shotUrl, code } : null);
     this.showBarcode(code);
   }
@@ -832,17 +845,25 @@ export class AddMealPage implements OnInit, OnDestroy {
     this.barcodeLookup.set({ code });
   }
 
-  /** "Find": the typed code. The 8-14 digits message is shown only here, never before. */
+  /** "Find": the typed code. Its error is shown only here (after the button), never before. */
   findCode(): void {
-    const code = this.typedCode.replace(/\D/g, ''); // "4 870 001..." -> digits only
-    if (!BARCODE_PATTERN.test(code)) {
-      this.codeError.set('barcode.invalid');
-      return;
-    }
+    this.codeError.set(this.searchCode(this.typedCode));
+  }
+
+  /**
+   * A typed or corrected number ("Find" on the left, "Edit number" on the product card).
+   * Returns the translation key of the problem, or '' when the lookup started.
+   * Arrow function: the product card calls it as an input, so `this` must stay the page.
+   */
+  searchCode = (raw: string): string => {
+    const code = raw.replace(/\D/g, ''); // "4 870 001..." -> digits only
+    const problem = !BARCODE_PATTERN.test(code) ? 'barcode.invalid' : !validateGtin(code) ? 'barcode.badCheckDigit' : '';
+    if (problem) return problem;
     this.stopCamera();
     this.barcodeShot.set(null);
     this.showBarcode(code);
-  }
+    return '';
+  };
 
   /** "Photo of barcode": a full-resolution still from the running camera, same pipeline. */
   async snapBarcode(): Promise<void> {
@@ -884,7 +905,7 @@ export class AddMealPage implements OnInit, OnDestroy {
   private async decodeStill(image: ImageBitmap, what: string): Promise<void> {
     const decoder = await getBarcodeDecoder();
     const started = performance.now();
-    const res = await decoder.decode(image, image.width, image.height);
+    const res = await decoder.decode(image, image.width, image.height, true); // still: all 4 turns
     if (res.code) {
       this.onBarcode(res.code, `${res.method}, ${what}`, snapshotUrl(image, image.width, image.height));
     } else {

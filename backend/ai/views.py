@@ -3,6 +3,7 @@ Gemini endpoints (JWT required, like the whole API):
     POST /api/ai/recognize/  multipart "photo" -> second opinion on a food photo
     POST /api/ai/dishes/     Gemini's answer   -> a new (or existing) Dish in "Other"
     POST /api/ai/coach/      {"message"}       -> {"answer", "source": "gemini" | "basic"}
+    POST /api/ai/label/      multipart "photo" -> numbers of a nutrition label (unknown barcode product)
 If Gemini is not available: recognize answers 503 {"detail": ...}; the coach answers with
 rule-based tips (source "basic"). The app keeps working without Gemini.
 """
@@ -129,6 +130,61 @@ class AiRecognizeView(APIView):
             dish = match_dish(result["name"])
         result["matched_dish"] = DishSerializer(dish, context={"request": request}).data if dish else None
         result["source"] = "gemini"
+        return Response(result)
+
+
+class AiLabelView(APIView):
+    """
+    Reads a nutrition label photo for a product nobody knows yet (barcode not found).
+    Nothing is saved: the numbers fill the "Add this product" form, the user checks them and saves.
+    200 {name, kcal, protein, fat, carbs, per: "100g" | "100ml"}, 422 not a label, 503 Gemini busy.
+    """
+
+    parser_classes = [MultiPartParser]
+
+    def post(self, request):
+        photo = request.FILES.get("photo")
+        if photo is None:
+            return Response({"detail": "Send an image in the 'photo' field."}, status=status.HTTP_400_BAD_REQUEST)
+        if photo.size > MAX_UPLOAD_BYTES:
+            return Response({"detail": "Image is too large (max 8 MB)."}, status=status.HTTP_400_BAD_REQUEST)
+        image = _read_image(photo)
+        if image is None:
+            return Response({"detail": "Use a JPG, PNG, WEBP or JFIF image."}, status=status.HTTP_400_BAD_REQUEST)
+
+        from google.genai import types
+
+        data, mime = image
+        text = ""
+        try:
+            text = gemini.generate(
+                [types.Part.from_bytes(data=data, mime_type=mime), prompts.LABEL_PROMPT],
+                system="You read nutrition facts tables on food packages.",
+                max_tokens=300,
+                budget_s=settings.GEMINI_RECOGNIZE_BUDGET_S,
+                json_schema=prompts.LABEL_SCHEMA,
+            )
+            answer = json.loads(text)
+            is_label = answer["is_label"] is True
+        except gemini.GeminiUnavailable as exc:
+            return Response({"detail": str(exc), "error": "ai_busy"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except (ValueError, KeyError, TypeError):  # not JSON / not the agreed fields
+            gemini.logger.error("Gemini label answer could not be read: %.200s", text)
+            return Response({"detail": "AI answer could not be read.", "error": "ai_busy"},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        result = {
+            "name": (answer.get("name") or "").strip()[:MAX_NAME_CHARS] or None,
+            "kcal": _number(answer.get("kcal"), NUTRIENT_LIMITS["calories_100g"]),
+            "protein": _number(answer.get("protein"), 100),
+            "fat": _number(answer.get("fat"), 100),
+            "carbs": _number(answer.get("carbs"), 100),
+            "per": "100ml" if str(answer.get("per") or "").replace(" ", "").lower() == "100ml" else "100g",
+            "source": "gemini",
+        }
+        if not is_label or result["kcal"] is None:
+            return Response({"detail": "No nutrition label found in this photo.", "error": "not_a_label"},
+                            status=status.HTTP_422_UNPROCESSABLE_ENTITY)
         return Response(result)
 
 
