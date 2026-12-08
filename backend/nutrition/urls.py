@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
-from .barcode import BarcodeAddView, BarcodeLookupView
+from .barcode import BarcodeAddView, BarcodeLookupView, ManualBarcodeAddView
 from .views import (
     ClientDetailView,
     ClientListView,
@@ -25,6 +25,8 @@ router.register("recommendations", RecommendationViewSet, basename="recommendati
 urlpatterns = [
     path("goal/", MyGoalView.as_view(), name="my-goal"),
     path("search/", GlobalSearchView.as_view(), name="global-search"),
+    # "add/" before "<str:code>/", otherwise "add" would be read as a barcode
+    path("barcode/add/", ManualBarcodeAddView.as_view(), name="barcode-manual-add"),
     path("barcode/<str:code>/", BarcodeLookupView.as_view(), name="barcode-lookup"),
     path("barcode/<str:code>/add/", BarcodeAddView.as_view(), name="barcode-add"),
     path("clients/", ClientListView.as_view(), name="clients"),

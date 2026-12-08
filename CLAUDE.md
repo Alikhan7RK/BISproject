@@ -68,8 +68,8 @@ backend/
   accounts/          custom User (role, preferred_language, nutritionist FK), JWT auth, /api/auth/*
   nutrition/         DishCategory, Dish, Meal, NutritionGoal, Recommendation, MealPlanEntry + API + admin
                      /api/plan/ (week of entries, log/, summary/, ai/)
-    barcode.py       /api/barcode/<code>/ (Open Food Facts lookup, in-memory cache; 404 unknown, 503 offline)
-                     + add/ -> Dish with Dish.barcode in category "Packaged"
+    barcode.py       GET /api/barcode/<code>/ (our DB, then Open Food Facts), POST <code>/add/ (from OFF),
+                     POST /api/barcode/add/ (typed in by the user); see "Barcode scanning" below
     management/commands/seed_demo.py   demo users + 29 dishes (28 model classes + blini, manual only) + meals
   ml/
     predictor.py     loads weights once (singleton), predict(image) -> top-3 labels
@@ -87,13 +87,15 @@ backend/
                      rule-based plan (BASIC_POOLS) without Gemini; fills only the empty meals of a day
     views.py         POST /api/ai/recognize/ (is_food + EN/RU/KZ names + values + matched_dish),
                      POST /api/ai/dishes/ (save a Gemini answer as a Dish in "Other"), POST /api/ai/coach/ (20/day)
+                     POST /api/ai/label/ (photo of a nutrition label -> numbers for the "Add this product" form)
   chat/              Message (user <-> THEIR nutritionist; chat_partners() reuses my_clients(), others get 404)
                      /api/chat/threads/, /api/chat/<id>/messages/?after=<id>, /api/chat/unread_count/
 frontend/
   src/app/core/      models.ts (API types), api.service.ts (ALL HTTP calls), auth.*, language.service.ts
   src/app/pages/     one folder per page, single-file standalone components
-  src/app/core/barcode-decoder.ts   barcode pipeline: BarcodeDetector -> ZXing (guide box x2, full frame, 90°)
-  src/app/pages/add-meal/barcode-result.ts   product card (Open Food Facts) in the right column of Add meal
+  src/app/core/barcode-decoder.ts   barcode pipeline: BarcodeDetector -> ZXing (guide box x2, full frame, turns)
+  src/app/core/gtin.ts               validateGtin() check digit + BarcodeConfirmer ("read twice"), tests in gtin.spec.ts
+  src/app/pages/add-meal/barcode-result.ts   product card / "Edit number" / unknown product form (right column)
   src/app/shared/chat-panel.ts   chat bubbles + 5 s polling, used by /messages and /clients/:id#chat
   public/i18n/       en.json, ru.json, kk.json
 docs/                prompts and notes
@@ -131,6 +133,27 @@ docs/                prompts and notes
    dataset has, e.g. blini. Off by default.
 10. To retrain: run all notebook cells → replace `food_model.pth` and `classes.json` in
     `backend/ml/weights/` → `python manage.py seed_demo` → restart Django.
+
+## Barcode scanning (packaged food)
+
+Add meal → frame switch **Photo | Camera | Barcode**. One camera stream at a time.
+1. **Reading** (`core/barcode-decoder.ts`, every ~200 ms): browser `BarcodeDetector` if it supports
+   the formats, then ZXing (TRY_HARDER) on the guide box x2, the full frame and the box turned 90°.
+   Still photos ("Photo of barcode", uploaded image) also try the full image turned 90/180/270°.
+2. **No false reads** (`core/gtin.ts`): a code counts only with a correct check digit
+   (`validateGtin`: EAN-13, EAN-8, UPC-A, UPC-E, GTIN-14; CODE_128 only if 12+ digits). Live camera:
+   the SAME code must be read twice in a row within 1.5 s ("Hold still…"). An 8-digit code waits
+   700 ms more in case a 12/13-digit one appears (8-digit reads are often a part of a bigger code).
+   The read number is always shown with "Edit number".
+3. **Lookup** (`backend/nutrition/barcode.py`): our `Dish.barcode` first (works offline), then Open
+   Food Facts (5 s timeout, User-Agent "NutriScan/1.0 (student project)", UPC-A also tried as 13 digits
+   with a leading 0; answers cached in memory). 404 `{found: false, code}`, 503 `{found: false,
+   error: "lookup_unavailable"}`, never 500. Saved products go to the category "Packaged products".
+4. **Unknown product**: "Add this product" (name, kcal/P/F/C per 100 g, portion → `POST /api/barcode/add/`)
+   or "Read the label with AI" (`POST /api/ai/label/` → Gemini fills the form, the user checks and saves).
+   Gemini failed / quota out → "AI is busy, please fill the numbers manually", the form stays open.
+5. DevTools console lines start with `[barcode]` / `[camera]`: resolution, every read, why frames fail.
+   Test codes: Nutella `3017620422003`, Coca-Cola `5449000000996`, unknown `4870204390551`.
 
 ## Commands
 
@@ -202,14 +225,19 @@ npx ng build                                            # must pass with no erro
 2. Log in as `demo` → dashboard: hero with calories ring, streak, water, weight, today's plate.
 3. Add meal → upload a prepared photo (`demo_photos/`) → "Plov 86%" → confirm → dashboard updates.
    Samsa photo → gluten warning. Hard photo → "Not sure" → Gemini second opinion.
-4. AI coach: "What should I eat for dinner?" → answer that respects the restriction.
-5. Switch EN → RU → KZ and light → dark: whole UI changes, dish names and units too.
-6. Search "пиц" / "pizza" → dishes, my meals, nutritionists.
-7. Log in as `nutri` → My clients → `demo` → meals by day, Health card → write a recommendation.
-8. `/admin/` as `admin` → CRUD on dishes/users, role filter, groups with permissions.
+4. Add meal → Barcode → type or scan Coca-Cola `5449000000996` → product card (Open Food Facts) →
+   Add → confirm with portion → saved. Type the unknown `4870204390551` → "We don't know this product
+   yet" → "Read the label with AI" with a label photo (or "Add this product") → save → confirm.
+   Scan it again → found instantly "From our catalog".
+5. AI coach: "What should I eat for dinner?" → answer that respects the restriction.
+6. Switch EN → RU → KZ and light → dark: whole UI changes, dish names and units too.
+7. Search "пиц" / "pizza" → dishes, my meals, nutritionists.
+8. Log in as `nutri` → My clients → `demo` → meals by day, Health card → write a recommendation.
+9. `/admin/` as `admin` → CRUD on dishes/users, role filter, groups with permissions.
 
-Backup plan: if the internet or Gemini fails, skip step 4 and the second opinion: our own CNN
-and everything else work offline. A recorded backup video of the full demo is kept on both laptops.
+Backup plan: if the internet or Gemini fails, skip step 5 and the second opinion: our own CNN
+and everything else work offline. Barcodes: products already saved (our DB) work offline, Open Food
+Facts and "Read the label with AI" need internet ("Add this product" by hand always works). A recorded backup video of the full demo is kept on both laptops.
 
 ## Open TODOs
 

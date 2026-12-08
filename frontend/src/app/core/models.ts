@@ -187,8 +187,13 @@ export interface AiRecognition {
   source: 'gemini';
 }
 
-/** GET /api/barcode/<code>/: a packaged product from Open Food Facts. Values per 100 g, null = unknown. */
+/**
+ * GET /api/barcode/<code>/: a packaged product, from our own catalog (source "db") or Open Food Facts
+ * ("off"). Values per 100 g, null = unknown. Not found = 404 {found: false, code}.
+ */
 export interface BarcodeProduct {
+  found: true;
+  source: 'db' | 'off';
   code: string;
   name: string; // English or the product's own name
   name_ru: string;
@@ -201,6 +206,28 @@ export interface BarcodeProduct {
   carbs_100g: number | null;
   serving_g: number | null;
   matched_dish: Dish | null; // already in our catalog (added by someone before)
+}
+
+/** POST /api/barcode/add/: a product nobody knows yet, typed in by the user from the label. */
+export interface ManualProductInput {
+  code: string;
+  name: string;
+  calories_100g: number;
+  protein_100g: number;
+  fat_100g: number;
+  carbs_100g: number;
+  default_portion_grams: number;
+}
+
+/** POST /api/ai/label/: Gemini read the nutrition label (null = not printed / not readable). */
+export interface LabelReading {
+  name: string | null;
+  kcal: number;
+  protein: number | null;
+  fat: number | null;
+  carbs: number | null;
+  per: '100g' | '100ml';
+  source: 'gemini';
 }
 
 /** GET /api/water/?date= (sprint, Nurasyl). May not exist yet: ApiService.water() then returns null. */
