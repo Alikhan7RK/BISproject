@@ -277,3 +277,58 @@ class DishCatalogTests(TestCase):
                 self.assertEqual(Dish.objects.get(ml_label="kurt").image.name, "dishes/my_kurt.jpg")
                 self.assertEqual(sorted(p.name for p in Path(media, "dishes").iterdir()), ["pizza.jpg"])
                 self.assertFalse(Dish.objects.get(ml_label="plov").image)
+
+
+class AdminAccessTests(TestCase):
+    """Role-based access in /admin/: groups decide which models, get_queryset decides which rows."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+
+    def admin_client(self, username):
+        from django.test import Client
+        client = Client()
+        client.force_login(User.objects.get(username=username))
+        return client
+
+    def test_groups_created_by_migration(self):
+        from django.contrib.auth.models import Group
+        content = Group.objects.get(name="Content managers")
+        nutri = Group.objects.get(name="Nutritionists")
+        content_perms = set(content.permissions.values_list("codename", flat=True))
+        nutri_perms = set(nutri.permissions.values_list("codename", flat=True))
+        self.assertIn("delete_dish", content_perms)
+        self.assertIn("add_dishcategory", content_perms)
+        self.assertNotIn("view_meal", content_perms)
+        self.assertIn("view_meal", nutri_perms)
+        self.assertIn("add_recommendation", nutri_perms)
+        self.assertNotIn("change_dish", nutri_perms)
+
+    def test_content_manager_sees_only_dishes(self):
+        client = self.admin_client("editor")
+        self.assertEqual(client.get("/admin/nutrition/dish/").status_code, 200)
+        self.assertEqual(client.get("/admin/nutrition/dish/add/").status_code, 200)
+        self.assertEqual(client.get("/admin/nutrition/meal/").status_code, 403)
+        self.assertEqual(client.get("/admin/accounts/user/").status_code, 403)
+
+    def test_nutritionist_sees_only_own_clients_meals(self):
+        stranger = User.objects.create_user("stranger", password="strongpass123")
+        Meal.objects.create(user=stranger, dish=Dish.objects.get(ml_label="pizza"), eaten_at=timezone.now())
+        client = self.admin_client("nutri")
+        res = client.get("/admin/nutrition/meal/")
+        self.assertEqual(res.status_code, 200)
+        owners = set(res.context["cl"].queryset.values_list("user__username", flat=True))
+        self.assertEqual(owners, {"demo"})
+        self.assertEqual(client.get("/admin/nutrition/dish/add/").status_code, 403)
+
+    def test_admin_user_list_and_csv_export(self):
+        client = self.admin_client("admin")
+        self.assertEqual(client.get("/admin/accounts/user/").status_code, 200)
+        ids = list(Dish.objects.filter(ml_label__in=["plov", "pizza"]).values_list("id", flat=True))
+        res = client.post("/admin/nutrition/dish/", {"action": "export_csv", "_selected_action": ids})
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res["Content-Type"].startswith("text/csv"))
+        text = res.content.decode("utf-8-sig")
+        self.assertTrue(text.startswith("name_en,name_ru"))
+        self.assertEqual(len(text.strip().splitlines()), 3)  # header + 2 dishes

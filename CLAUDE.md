@@ -122,7 +122,7 @@ pip install -r requirements.txt
 pip install -r requirements-ml.txt                      # only for the AI feature
 cp .env.example .env                                    # then add GEMINI_API_KEY (ask Alikhan)
 python manage.py migrate
-python manage.py seed_demo                              # logins: admin/admin12345, nutri/nutri12345, demo/demo12345
+python manage.py seed_demo                              # logins: admin/admin12345, nutri/nutri12345, editor/editor12345, demo/demo12345
 python manage.py runserver                              # http://localhost:8000, admin at /admin/
 python manage.py test                                   # run after every backend change
 

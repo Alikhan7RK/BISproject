@@ -1,0 +1,21 @@
+/* NutriScan green for the jazzmin admin (same accent as docs/DESIGN.md: #1F6B45, hero #173B2A). */
+.navbar-success,
+.brand-link.navbar-success,
+.bg-success {
+  background-color: #1F6B45 !important;
+}
+.sidebar-dark-success {
+  background-color: #173B2A !important;
+}
+.sidebar-dark-success .nav-sidebar > .nav-item > .nav-link.active,
+.btn-success {
+  background-color: #1F6B45 !important;
+  border-color: #1F6B45 !important;
+}
+.btn-success:hover {
+  background-color: #17573A !important;
+}
+/* links in the main area only (sidebar keeps its light text) */
+.content-wrapper a:not(.btn) {
+  color: #1F6B45;
+}

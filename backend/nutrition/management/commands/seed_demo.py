@@ -7,6 +7,7 @@ demo users, a goal, a week of meals and a recommendation. Safe to run more than 
 
 from datetime import timedelta
 
+from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.utils import timezone
@@ -31,10 +32,11 @@ WEEK_PLAN = [
 MEAL_TIMES = {"breakfast": (8, 30), "lunch": (13, 0), "snack": (16, 30), "dinner": (19, 0)}
 
 USERS = [
-    # username, password, role
-    ("admin", "admin12345", User.Role.ADMIN),
-    ("nutri", "nutri12345", User.Role.NUTRITIONIST),
-    ("demo", "demo12345", User.Role.USER),
+    # username, password, role, admin group (None = no /admin/ group)
+    ("admin", "admin12345", User.Role.ADMIN, None),  # superuser: sees everything
+    ("nutri", "nutri12345", User.Role.NUTRITIONIST, "Nutritionists"),
+    ("editor", "editor12345", User.Role.USER, "Content managers"),  # edits the dish catalog
+    ("demo", "demo12345", User.Role.USER, None),
 ]
 
 
@@ -46,13 +48,19 @@ class Command(BaseCommand):
         call_command("load_dishes", verbosity=0)
 
         users = {}
-        for username, password, role in USERS:
+        for username, password, role, group_name in USERS:
             user, created = User.objects.get_or_create(username=username, defaults={"role": role})
             if created:
                 user.set_password(password)
                 if role == User.Role.ADMIN:
                     user.is_superuser = True
                 user.save()
+            if group_name:
+                # Staff = may log in to /admin/; the group decides which models they see.
+                # Groups are created by migration nutrition/0002_admin_groups.
+                user.is_staff = True
+                user.save()
+                user.groups.add(Group.objects.get(name=group_name))
             users[username] = user
 
         demo, nutri = users["demo"], users["nutri"]
@@ -86,5 +94,5 @@ class Command(BaseCommand):
         )
 
         self.stdout.write(self.style.SUCCESS(
-            "Demo data ready. Logins: admin/admin12345, nutri/nutri12345, demo/demo12345"
+            "Demo data ready. Logins: admin/admin12345, nutri/nutri12345, editor/editor12345, demo/demo12345"
         ))
