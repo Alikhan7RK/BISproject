@@ -19,7 +19,18 @@ import { Logo } from '../../shared/logo';
           <input name="username" [(ngModel)]="username" required autocomplete="username" />
         </label>
         <label>{{ 'auth.password' | translate }}
-          <input name="password" type="password" [(ngModel)]="password" required autocomplete="current-password" />
+          <!-- the eye button switches the input between dots and plain text -->
+          <span class="pw-field">
+            <input name="password" [type]="showPw() ? 'text' : 'password'" [(ngModel)]="password" required autocomplete="current-password" />
+            <button type="button" class="pw-eye" [attr.aria-pressed]="showPw()" (click)="showPw.set(!showPw())"
+                    [attr.aria-label]="(showPw() ? 'auth.hidePassword' : 'auth.showPassword') | translate"
+                    [title]="(showPw() ? 'auth.hidePassword' : 'auth.showPassword') | translate">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
+                @if (showPw()) { <path d="M4 4l16 16" /> }
+              </svg>
+            </button>
+          </span>
         </label>
         @if (error()) { <p class="error">{{ 'auth.loginError' | translate }}</p> }
         <button class="btn block" type="submit" [disabled]="loading()">{{ 'auth.login' | translate }}</button>
@@ -35,6 +46,7 @@ export class LoginPage {
 
   username = '';
   password = '';
+  showPw = signal(false); // eye button: show the password as plain text
   loading = signal(false);
   error = signal(false);
 

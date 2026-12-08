@@ -14,7 +14,7 @@ import { ThemeService } from '../../core/theme.service';
 import { initial, localToday, tintClass } from '../../core/ui';
 import { CHART_FONT, WEEKDAY_KEYS, css, goalLinePlugin, parseDay } from '../../shared/chart';
 import { LocalDatePipe } from '../../shared/date.pipe';
-import { NUMBER_LOCALES, NumPipe } from '../../shared/num.pipe';
+import { NUMBER_LOCALES, NumPipe, formatNumber } from '../../shared/num.pipe';
 
 const GOAL_DATASET = 2; // index of the "Daily goal" dataset in the weekly chart
 
@@ -470,7 +470,7 @@ export class DashboardPage implements OnInit, OnDestroy {
             // suggestedMax: keep the goal line visible even if every day is below the goal
             y: {
               beginAtZero: true, suggestedMax: goal * 1.1,
-              grid: { color: grid }, border: { display: false }, ticks: { color: muted, font },
+              grid: { color: grid }, border: { display: false }, ticks: { color: muted, font, callback: (v) => formatNumber(v, this.lang.current()) }, // 2 000 in RU/KZ in every browser
               title: { display: true, text: t['common.kcal'], color: muted, font },
             },
           },

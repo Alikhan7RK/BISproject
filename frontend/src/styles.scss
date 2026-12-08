@@ -396,6 +396,31 @@ input, select, textarea {
   &::placeholder { color: var(--muted); }
 }
 textarea { resize: vertical; }
+
+// Password input with an eye button inside on the right (login, register)
+.pw-field {
+  position: relative;
+  display: block;
+  margin-top: 6px;
+  input { margin-top: 0; padding-right: 50px; }
+}
+.pw-eye {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  &:hover, &[aria-pressed='true'] { color: var(--accent); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+}
 input[type='radio'], input[type='checkbox'] { width: auto; min-height: 0; display: inline; margin: 0; }
 input[type='file'] { padding: 8px; }
 

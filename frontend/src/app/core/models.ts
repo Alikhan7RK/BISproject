@@ -89,7 +89,7 @@ export interface Meal {
 }
 
 export interface NutritionGoal {
-  goal_type: 'lose' | 'keep' | 'gain';
+  goal_type: GoalType;
   daily_calories: number;
   daily_protein: number;
   daily_fat: number;
@@ -145,6 +145,44 @@ export interface HealthProfile {
   birth_date: string | null; // YYYY-MM-DD
   height_cm: number | null;
   weight_kg: string | number | null;
+  // Optional: filled by onboarding once the backend has them (used to prefill "Redo onboarding")
+  target_weight_kg?: string | number | null;
+  activity_level?: ActivityLevel | null;
+  focus?: string[];
+  restrictions?: string[]; // codes: gluten, dairy...
+  conditions?: string[]; // codes: diabetes, hypertension...
+  conditions_private?: boolean;
+}
+
+export type GoalType = 'lose' | 'keep' | 'gain';
+export type ActivityLevel = 'low' | 'moderate' | 'high';
+
+/** Body of PUT /api/profile/health/ (sprint, Nurasyl). See docs/UPGRADE_PLAN.md "API contract". */
+export interface HealthProfileInput {
+  sex: 'male' | 'female';
+  birth_date: string; // YYYY-MM-DD
+  height_cm: number;
+  weight_kg: number;
+  target_weight_kg: number;
+  activity_level: ActivityLevel;
+  goal_type: GoalType;
+  focus: string[];
+  restrictions: string[];
+  conditions: string[];
+  conditions_private: boolean;
+  other_restrictions: string;
+}
+
+/** POST /api/ai/recognize/ (sprint, Nurasyl): Gemini's second opinion on a photo. */
+export interface AiRecognition {
+  name: string;
+  calories_100g: number;
+  protein_100g: number;
+  fat_100g: number;
+  carbs_100g: number;
+  matched_dish: Dish | null; // a dish from our catalog with the same name, if any
+  is_food?: boolean; // false = no food on the photo; missing (older backend) means true
+  source: 'gemini';
 }
 
 /** GET /api/water/?date= (sprint, Nurasyl). May not exist yet: ApiService.water() then returns null. */

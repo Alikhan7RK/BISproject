@@ -1,10 +1,11 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { EMPTY, Observable, catchError, expand, forkJoin, map, of, reduce, switchMap } from 'rxjs';
+import { EMPTY, Observable, catchError, expand, forkJoin, map, of, reduce, switchMap, timeout } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import { localDay } from './ui';
 import {
+  AiRecognition,
   Client,
   CoachAnswer,
   DayCalories,
@@ -13,6 +14,7 @@ import {
   DishCategory,
   GlobalSearchResult,
   HealthProfile,
+  HealthProfileInput,
   Meal,
   MealType,
   NutritionGoal,
@@ -22,6 +24,8 @@ import {
   Recommendation,
   WaterDay,
 } from './models';
+
+const GEMINI_TIMEOUT_MS = 30_000; // Gemini second opinion: after this our own model works alone
 
 /** All calls to the NutriScan REST API in one place. */
 @Injectable({ providedIn: 'root' })
@@ -138,6 +142,24 @@ export class ApiService {
   // AI coach (Gemini, called only from Django). Errors are handled by the page (calm message).
   coach(message: string) {
     return this.http.post<CoachAnswer>(`${this.api}/ai/coach/`, { message });
+  }
+
+  /**
+   * Saves the onboarding answers. The endpoint may not exist yet (sprint): any error -> null,
+   * so onboarding never gets stuck on it (the plan is already saved with updateGoal()).
+   */
+  saveHealthProfile(data: HealthProfileInput): Observable<unknown> {
+    return this.http.put(`${this.api}/profile/health/`, data).pipe(catchError(() => of(null)));
+  }
+
+  /**
+   * Gemini's second opinion (called in parallel with recognize()). Gemini can be slow, so we give
+   * up after 30 s; the page treats every error (503, 404, timeout) as "no second opinion".
+   */
+  aiRecognize(photo: File) {
+    const form = new FormData();
+    form.append('photo', photo);
+    return this.http.post<AiRecognition>(`${this.api}/ai/recognize/`, form).pipe(timeout(GEMINI_TIMEOUT_MS));
   }
 
   // AI food recognition
