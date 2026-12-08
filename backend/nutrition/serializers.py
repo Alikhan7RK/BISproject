@@ -36,7 +36,7 @@ class DishSerializer(serializers.ModelSerializer):
     class Meta:
         model = Dish
         fields = [
-            "id", "category", "name_en", "name_ru", "name_kk", "ml_label",
+            "id", "category", "name_en", "name_ru", "name_kk", "ml_label", "barcode",
             "calories", "protein", "fat", "carbs", "default_portion_grams", "image",
         ]
 

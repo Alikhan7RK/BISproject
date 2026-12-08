@@ -68,6 +68,8 @@ backend/
   accounts/          custom User (role, preferred_language, nutritionist FK), JWT auth, /api/auth/*
   nutrition/         DishCategory, Dish, Meal, NutritionGoal, Recommendation, MealPlanEntry + API + admin
                      /api/plan/ (week of entries, log/, summary/, ai/)
+    barcode.py       /api/barcode/<code>/ (Open Food Facts lookup, in-memory cache; 404 unknown, 503 offline)
+                     + add/ -> Dish with Dish.barcode in category "Packaged"
     management/commands/seed_demo.py   demo users + 29 dishes (28 model classes + blini, manual only) + meals
   ml/
     predictor.py     loads weights once (singleton), predict(image) -> top-3 labels
@@ -90,6 +92,8 @@ backend/
 frontend/
   src/app/core/      models.ts (API types), api.service.ts (ALL HTTP calls), auth.*, language.service.ts
   src/app/pages/     one folder per page, single-file standalone components
+  src/app/core/barcode-decoder.ts   barcode pipeline: BarcodeDetector -> ZXing (guide box x2, full frame, 90°)
+  src/app/pages/add-meal/barcode-result.ts   product card (Open Food Facts) in the right column of Add meal
   src/app/shared/chat-panel.ts   chat bubbles + 5 s polling, used by /messages and /clients/:id#chat
   public/i18n/       en.json, ru.json, kk.json
 docs/                prompts and notes
@@ -223,4 +227,4 @@ clients page; profile with avatar, nutritionist and saved language; manual dish 
 message; role-based navigation.
 
 After the defense (future work): history filters + pagination, JWT refresh, model v3 with more
-classes, barcode scan (Open Food Facts), real-time chat (WebSockets instead of polling).
+classes, real-time chat (WebSockets instead of polling).
