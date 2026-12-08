@@ -6,6 +6,8 @@ import { environment } from '../../environments/environment';
 import { localDay } from './ui';
 import {
   AiRecognition,
+  ChatMessage,
+  ChatThread,
   Client,
   CoachAnswer,
   DayCalories,
@@ -213,6 +215,22 @@ export class ApiService {
     return this.http.get<Meal[]>(`${this.api}/clients/${clientId}/meals/`, {
       params: new HttpParams().set('days', days),
     });
+  }
+
+  // Chat between a user and their nutritionist (the backend returns 404 for anyone else)
+  chatThreads() {
+    return this.http.get<ChatThread[]>(`${this.api}/chat/threads/`);
+  }
+  /** Messages oldest first. afterId: only newer ones (polling). Opening the chat marks incoming as read. */
+  chatMessages(otherId: number, afterId?: number) {
+    const params = afterId ? new HttpParams().set('after', afterId) : undefined;
+    return this.http.get<ChatMessage[]>(`${this.api}/chat/${otherId}/messages/`, { params });
+  }
+  sendChatMessage(otherId: number, text: string) {
+    return this.http.post<ChatMessage>(`${this.api}/chat/${otherId}/messages/`, { text });
+  }
+  chatUnreadCount() {
+    return this.http.get<{ count: number }>(`${this.api}/chat/unread_count/`);
   }
 
   // Global search: dishes, my meals, nutritionists

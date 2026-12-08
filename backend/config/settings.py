@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "nutrition",
     "ml",
     "ai",
+    "chat",
 ]
 
 MIDDLEWARE = [

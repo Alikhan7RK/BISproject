@@ -9,7 +9,7 @@ import { AuthService } from '../../core/auth.service';
 import { LanguageService } from '../../core/language.service';
 import { HealthProfile, Lang, NutritionGoal, ProfileForm, PublicUser } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
-import { initial } from '../../core/ui';
+import { MESSAGES_ICON, initial } from '../../core/ui';
 import { UnreadService } from '../../core/unread.service';
 import { NumPipe } from '../../shared/num.pipe';
 
@@ -211,7 +211,7 @@ type Panel = 'info' | 'goal' | 'nutritionist' | null;
             <a class="list-row phone-row" [routerLink]="l.link">
               <span class="list-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path [attr.d]="l.icon" /></svg></span>
               <span class="grow">{{ l.key | translate }}</span>
-              @if (l.badge && unread.count() > 0) { <span class="badge">{{ unread.count() }}</span> }
+              @if (badgeCount(l.badge); as n) { <span class="badge">{{ n }}</span> }
               <ng-container *ngTemplateOutlet="chevron; context: { on: false }" />
             </a>
           }
@@ -266,11 +266,19 @@ export class ProfilePage implements OnInit {
   protected readonly initial = initial;
 
   /** Links shown in the list only on phones (svg path = small icon). */
-  readonly phoneLinks = [
-    { link: '/history', key: 'nav.history', icon: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v4h4', badge: false },
-    { link: '/recommendations', key: 'nav.recommendations', icon: 'M4 5h16v11H8l-4 4z', badge: true },
-    { link: '/search', key: 'nav.search', icon: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', badge: false },
+  readonly phoneLinks: { link: string; key: string; icon: string; badge?: 'recs' | 'chat' }[] = [
+    { link: '/history', key: 'nav.history', icon: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v4h4' },
+    { link: '/recommendations', key: 'nav.recommendations', icon: 'M4 5h16v11H8l-4 4z', badge: 'recs' },
+    { link: '/messages', key: 'nav.messages', icon: MESSAGES_ICON, badge: 'chat' },
+    { link: '/search', key: 'nav.search', icon: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4' },
   ];
+
+  /** Number on a link's badge (0 = no badge). */
+  badgeCount(badge?: 'recs' | 'chat'): number {
+    if (badge === 'recs') return this.unread.count();
+    if (badge === 'chat') return this.unread.messages();
+    return 0;
+  }
 
   goal = signal<NutritionGoal | null>(null);
   health = signal<HealthProfile | null>(null); // null until the health profile exists (sprint)

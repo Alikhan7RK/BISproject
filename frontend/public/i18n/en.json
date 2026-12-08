@@ -15,7 +15,8 @@
     "unread": "{{n}} unread",
     "home": "Home",
     "analytics": "Analytics",
-    "coach": "AI Coach"
+    "coach": "AI Coach",
+    "messages": "Messages"
   },
   "auth": {
     "loginTitle": "Log in to NutriScan",
@@ -444,5 +445,21 @@
       "few": "= {{n}} years",
       "many": "= {{n}} years"
     }
+  },
+  "chat": {
+    "title": "Chat",
+    "subtitle": "Conversations with your clients",
+    "yourNutritionist": "Your nutritionist",
+    "placeholder": "Write a message…",
+    "send": "Send",
+    "hint": "Enter to send, Shift+Enter for a new line",
+    "empty": "No messages yet. Say hello!",
+    "noMessages": "No messages yet",
+    "you": "You",
+    "loadError": "Could not load the messages. Please try again later.",
+    "sendError": "The message was not sent. Please try again.",
+    "noNutritionist": "You don't have a nutritionist yet. Choose one in your profile to start a chat.",
+    "toProfile": "Go to profile",
+    "noClients": "You have no clients yet."
   }
 }

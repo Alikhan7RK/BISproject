@@ -8,6 +8,7 @@ import { ApiService } from '../../core/api.service';
 import { LanguageService } from '../../core/language.service';
 import { Client, Meal, Recommendation } from '../../core/models';
 import { initial, tintClass } from '../../core/ui';
+import { ChatPanel } from '../../shared/chat-panel';
 import { NumPipe } from '../../shared/num.pipe';
 
 const DAYS = 7; // how many days of meals the nutritionist sees
@@ -26,12 +27,13 @@ function dayKey(d: Date): string {
 
 /**
  * Nutritionist: one client (/clients/:id).
- * Shows the client's meals for the last 7 days grouped by day, and a form to write a recommendation.
+ * Shows the client's meals for the last 7 days grouped by day, a chat with the client
+ * and a form to write a recommendation. /clients/:id#chat (from Messages) scrolls to the chat.
  * The backend returns 404 if this user is not my client.
  */
 @Component({
   selector: 'app-client-detail',
-  imports: [FormsModule, RouterLink, TranslatePipe, DatePipe, NumPipe],
+  imports: [FormsModule, RouterLink, TranslatePipe, DatePipe, NumPipe, ChatPanel],
   template: `
     <a routerLink="/clients" class="btn ghost sm back">← {{ 'clients.back' | translate }}</a>
 
@@ -77,6 +79,11 @@ function dayKey(d: Date): string {
         </section>
 
         <div class="side-col">
+          <section id="chat" class="card rise chat-card">
+            <h2>{{ 'chat.title' | translate }}</h2>
+            <app-chat-panel [otherId]="c.id" />
+          </section>
+
           <section class="card rise">
             <h2>{{ 'clients.writeRec' | translate }}</h2>
             <label>{{ 'clients.recTitle' | translate }}
@@ -122,6 +129,7 @@ function dayKey(d: Date): string {
     .tile + .tile { margin-top: 0; }
     .rec { padding: 10px 0; border-bottom: 1px solid var(--soft); }
     .rec:last-child { border-bottom: 0; }
+    .chat-card { scroll-margin-top: 90px; }
   `,
 })
 export class ClientDetailPage implements OnInit {
@@ -169,7 +177,14 @@ export class ClientDetailPage implements OnInit {
 
   ngOnInit(): void {
     this.api.client(this.clientId).subscribe({
-      next: (c) => this.client.set(c),
+      next: (c) => {
+        this.client.set(c);
+        // The router's anchor scrolling ran before the chat card existed (it appears after this
+        // request), so scroll to it ourselves once Angular has drawn it.
+        if (this.route.snapshot.fragment === 'chat') {
+          setTimeout(() => document.getElementById('chat')?.scrollIntoView({ behavior: 'smooth' }));
+        }
+      },
       error: () => this.notFound.set(true), // 404: not my client (or no such user)
     });
     this.api.clientMeals(this.clientId, DAYS).subscribe((meals) => this.meals.set(meals));
