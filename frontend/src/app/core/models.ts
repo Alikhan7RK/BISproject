@@ -187,6 +187,22 @@ export interface AiRecognition {
   source: 'gemini';
 }
 
+/** GET /api/barcode/<code>/: a packaged product from Open Food Facts. Values per 100 g, null = unknown. */
+export interface BarcodeProduct {
+  code: string;
+  name: string; // English or the product's own name
+  name_ru: string;
+  name_kk: string;
+  brand: string;
+  image_url: string | null;
+  calories_100g: number | null;
+  protein_100g: number | null;
+  fat_100g: number | null;
+  carbs_100g: number | null;
+  serving_g: number | null;
+  matched_dish: Dish | null; // already in our catalog (added by someone before)
+}
+
 /** GET /api/water/?date= (sprint, Nurasyl). May not exist yet: ApiService.water() then returns null. */
 export interface WaterDay {
   date: string;

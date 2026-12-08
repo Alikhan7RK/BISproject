@@ -40,8 +40,8 @@ class DishCategoryAdmin(admin.ModelAdmin):
 class DishAdmin(admin.ModelAdmin):
     list_display = ["thumbnail", "name_en", "name_ru", "category", "kcal", "p", "f", "c", "ml_label"]
     list_display_links = ["thumbnail", "name_en"]
-    list_filter = ["category", ("ml_label", admin.EmptyFieldListFilter)]
-    search_fields = ["search_index"]
+    list_filter = ["category", ("ml_label", admin.EmptyFieldListFilter), ("barcode", admin.EmptyFieldListFilter)]
+    search_fields = ["search_index", "barcode"]
     list_select_related = ["category"]
     list_per_page = 25
     readonly_fields = ["preview"]

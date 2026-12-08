@@ -7,6 +7,7 @@ import { localDay } from './ui';
 import {
   AiPlanResult,
   AiRecognition,
+  BarcodeProduct,
   ChatMessage,
   ChatThread,
   Client,
@@ -30,6 +31,7 @@ import {
   WaterDay,
 } from './models';
 
+const BARCODE_TIMEOUT_MS = 15_000; // the backend waits max 8 s for Open Food Facts
 const GEMINI_TIMEOUT_MS = 30_000; // Gemini second opinion: after this our own model works alone
 
 /** All calls to the NutriScan REST API in one place. */
@@ -206,6 +208,16 @@ export class ApiService {
       fat_100g: g.fat_100g,
       carbs_100g: g.carbs_100g,
     });
+  }
+
+  /** Packaged product by barcode (Open Food Facts via our backend). 404 = unknown, 503 = no internet. */
+  barcode(code: string) {
+    return this.http.get<BarcodeProduct>(`${this.api}/barcode/${code}/`).pipe(timeout(BARCODE_TIMEOUT_MS));
+  }
+
+  /** Creates (or reuses) the dish for this barcode, so it can be logged like any dish. */
+  addBarcodeDish(code: string) {
+    return this.http.post<Dish>(`${this.api}/barcode/${code}/add/`, {});
   }
 
   // AI food recognition

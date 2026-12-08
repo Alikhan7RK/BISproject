@@ -120,7 +120,6 @@
     "suggestions": "AI suggestions",
     "less": "Less",
     "more": "More",
-    "takePhoto": "Take a photo",
     "phoneCamera": "Phone camera",
     "capture": "Capture",
     "switchCamera": "Switch camera",
@@ -144,7 +143,13 @@
     "noFood": "No food found in this photo. Try another photo or choose the dish manually.",
     "noFoodLowConf": "We couldn't recognize food in this photo. Try another photo or choose the dish manually.",
     "chooseManuallyShort": "Choose manually",
-    "showAnyway": "Show suggestions anyway"
+    "showAnyway": "Show suggestions anyway",
+    "mode": "How to add",
+    "modes": {
+      "photo": "Photo",
+      "camera": "Camera",
+      "barcode": "Barcode"
+    }
   },
   "common": {
     "save": "Save",
@@ -507,5 +512,33 @@
     "aiBasic": "AI is not available right now, so we made a simple plan from our dishes.",
     "aiFull": "This day is already planned. Remove a dish to plan it again.",
     "aiError": "Could not make a plan. Please try again."
+  },
+  "barcode": {
+    "product": "Packaged product",
+    "code": "Barcode",
+    "searching": "Looking for a barcode…",
+    "readingPhoto": "Reading the photo…",
+    "found": "Found {{code}}",
+    "cameraOff": "Camera is off",
+    "startCamera": "Start camera",
+    "photoOfBarcode": "Photo of barcode",
+    "uploadPhoto": "Upload a photo of the barcode",
+    "tips": "Hold the barcode flat, about 20–30 cm from the camera, in good light.",
+    "codeLabel": "Barcode digits",
+    "typeCode": "Or type the code (8–14 digits)",
+    "find": "Find",
+    "looking": "Looking up the product…",
+    "source": "Data: Open Food Facts",
+    "add": "Add",
+    "use": "Use this product",
+    "adding": "Adding…",
+    "scanAgain": "Scan again",
+    "notFound": "This product is not in Open Food Facts yet. Choose the dish manually instead.",
+    "offline": "Could not reach the product database. Check the internet or choose the dish manually.",
+    "invalid": "A barcode has 8 to 14 digits. Please check the number.",
+    "noCalories": "Open Food Facts has no calories for this product. Choose a similar dish manually.",
+    "noCaloriesShort": "No calorie data",
+    "notRead": "Couldn't read the barcode, type the numbers under it.",
+    "scannerFailed": "The scanner could not start. Type the numbers under the barcode."
   }
 }

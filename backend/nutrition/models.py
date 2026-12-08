@@ -24,6 +24,9 @@ class Dish(models.Model):
     name_kk = models.CharField(max_length=150, blank=True)
     # Class name the ML model predicts (e.g. "pizza"). Links predictions to this dish.
     ml_label = models.CharField(max_length=100, unique=True, null=True, blank=True)
+    # EAN/UPC barcode of a packaged product added from Open Food Facts (empty for normal dishes).
+    # null (not "") for dishes without a barcode, because unique allows many NULLs but only one "".
+    barcode = models.CharField(max_length=14, unique=True, null=True, blank=True)
     calories = models.DecimalField(max_digits=6, decimal_places=1, help_text="kcal per 100 g")
     protein = models.DecimalField(max_digits=5, decimal_places=1, default=0, help_text="g per 100 g")
     fat = models.DecimalField(max_digits=5, decimal_places=1, default=0, help_text="g per 100 g")

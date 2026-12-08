@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .barcode import BarcodeAddView, BarcodeLookupView
 from .views import (
     ClientDetailView,
     ClientListView,
@@ -24,6 +25,8 @@ router.register("recommendations", RecommendationViewSet, basename="recommendati
 urlpatterns = [
     path("goal/", MyGoalView.as_view(), name="my-goal"),
     path("search/", GlobalSearchView.as_view(), name="global-search"),
+    path("barcode/<str:code>/", BarcodeLookupView.as_view(), name="barcode-lookup"),
+    path("barcode/<str:code>/add/", BarcodeAddView.as_view(), name="barcode-add"),
     path("clients/", ClientListView.as_view(), name="clients"),
     path("clients/<int:client_id>/", ClientDetailView.as_view(), name="client-detail"),
     path("clients/<int:client_id>/meals/", ClientMealsView.as_view(), name="client-meals"),
