@@ -16,6 +16,8 @@ load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
 DEBUG = os.getenv("DJANGO_DEBUG", "True") == "True"
 ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+# Phone demo (docs/PHONE_DEMO.md): the phone only talks to `ng serve`, whose proxy calls Django at
+# 127.0.0.1:8000 with changeOrigin, so Host is always 127.0.0.1:8000. Nothing extra to allow here.
 
 INSTALLED_APPS = [
     "jazzmin",  # nicer Django Admin theme, must be before django.contrib.admin

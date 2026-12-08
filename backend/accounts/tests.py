@@ -63,7 +63,8 @@ class ProfileTests(TestCase):
         self.assertEqual(res.status_code, 200, res.data)
         self.assertEqual(res.data["first_name"], "Anna")
         self.assertEqual(res.data["preferred_language"], "kk")
-        self.assertIn("/media/avatars/", res.data["avatar"])
+        # Relative URL (nutrition/fields.py): works on a phone behind the ng serve proxy / tunnel
+        self.assertTrue(res.data["avatar"].startswith("/media/avatars/"), res.data["avatar"])
 
     def test_avatar_must_be_an_image(self):
         fake = SimpleUploadedFile("me.png", b"this is not an image", content_type="image/png")
