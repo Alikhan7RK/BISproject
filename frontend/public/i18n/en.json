@@ -82,6 +82,18 @@
     "fat": "Fat",
     "carbs": "Carbs"
   },
+  "macros": {
+    "edit": "Edit goals",
+    "kcalPerDay": "Calories per day, kcal",
+    "perDay": "kcal / day",
+    "rowLabel": "{{name}}: {{eaten}} of {{goal}} g",
+    "ofKcal": "{{n}}% of calories",
+    "split": "Split by calories",
+    "splitHint": "Protein 25% · Fat 30% · Carbs 45% of the daily calories",
+    "sumWarn": "That is {{diff}}% away from your daily goal of {{kcal}} kcal.",
+    "invalid": "Use whole numbers: calories {{kcalMin}}–{{kcalMax}} kcal, protein 1–{{p}} g, fat 1–{{f}} g, carbs 1–{{c}} g.",
+    "saveError": "Could not save the goals. Please try again."
+  },
   "mealType": {
     "breakfast": "Breakfast",
     "lunch": "Lunch",

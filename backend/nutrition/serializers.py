@@ -89,6 +89,15 @@ class MealPlanEntrySerializer(serializers.ModelSerializer):
         return attrs
 
 
+# Allowed daily goals (min, max). The frontend goal editor uses the same numbers (shared/macro-card.ts).
+GOAL_LIMITS = {
+    "daily_calories": (500, 8000),  # kcal
+    "daily_protein": (1, 500),  # g
+    "daily_fat": (1, 300),  # g
+    "daily_carbs": (1, 1000),  # g
+}
+
+
 class NutritionGoalSerializer(serializers.ModelSerializer):
     class Meta:
         model = NutritionGoal
@@ -97,6 +106,10 @@ class NutritionGoalSerializer(serializers.ModelSerializer):
             "daily_carbs", "weight_kg", "updated_at",
         ]
         read_only_fields = ["updated_at"]
+        # PositiveIntegerField alone allows 0 and huge numbers: keep the goals realistic
+        extra_kwargs = {
+            field: {"min_value": low, "max_value": high} for field, (low, high) in GOAL_LIMITS.items()
+        }
 
 
 class RecommendationSerializer(serializers.ModelSerializer):

@@ -11,20 +11,19 @@ import { Chart } from 'chart.js';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { LanguageService } from '../../core/language.service';
-import { DayCalories, DaySummary, Meal, MealType, PlanDay, WaterDay } from '../../core/models';
+import { DayCalories, DaySummary, Meal, MealType, NutritionGoal, PlanDay, WaterDay } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
 import { initial, localToday, mealTypeForNow, tintClass } from '../../core/ui';
 import { CHART_FONT, WEEKDAY_KEYS, css, goalLinePlugin, parseDay } from '../../shared/chart';
 import { LocalDatePipe } from '../../shared/date.pipe';
+import { MacroCard } from '../../shared/macro-card';
 import { NUMBER_LOCALES, NumPipe, formatNumber } from '../../shared/num.pipe';
 
 const GOAL_DATASET = 2; // index of the "Daily goal" dataset in the weekly chart
 
-// Small rings (SVG units): % ring in the calories card and the macros donut
+// Small % ring in the calories card (SVG units)
 const MINI_R = 26;
 const MINI_C = 2 * Math.PI * MINI_R;
-const DONUT_R = 40;
-const DONUT_C = 2 * Math.PI * DONUT_R;
 
 // Sparkline box (SVG units) for "last 7 days" in the calories card
 const SPARK_W = 200;
@@ -61,7 +60,7 @@ function readCoachLog(key: string): CoachMessage[] {
 
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterLink, FormsModule, TranslatePipe, DatePipe, NumPipe, LocalDatePipe],
+  imports: [RouterLink, FormsModule, TranslatePipe, DatePipe, NumPipe, LocalDatePipe, MacroCard],
   template: `
     <!-- Hero: headline + subline + button on the left, a big food photo on the right -->
     <section class="hero-v3 rise" [attr.aria-label]="'dashboard.today' | translate">
@@ -128,22 +127,9 @@ function readCoachLog(key: string): CoachMessage[] {
         }
       </section>
 
+      <!-- Macros: donut + eaten / goal grams; the pencil edits the daily goals -->
       <section class="card stat-card rise">
-        <div class="card-title">{{ 'analytics.macros' | translate }}</div>
-        <div class="row nowrap macro-wrap">
-          <svg width="104" height="104" viewBox="0 0 104 104" class="donut" role="img" [attr.aria-label]="'analytics.macrosHint' | translate">
-            <circle cx="52" cy="52" [attr.r]="donutR" class="ring-bg" />
-            @for (a of donut(); track a.color) {
-              <circle cx="52" cy="52" [attr.r]="donutR" fill="none" stroke-width="14" [style.stroke]="a.color"
-                      [attr.stroke-dasharray]="a.dash" [attr.stroke-dashoffset]="a.offset" transform="rotate(-90 52 52)" />
-            }
-          </svg>
-          <ul class="legend-list">
-            @for (m of macros(); track m.key) {
-              <li><i [style.background]="m.color"></i><span class="grow">{{ m.key | translate }}</span><strong>{{ m.share | num }}%</strong></li>
-            }
-          </ul>
-        </div>
+        <app-macro-card compact [totals]="macroTotals()" [goal]="summary()?.goal ?? null" (saved)="onGoalSaved($event)" />
       </section>
 
       <!-- Water: only when the backend has the water endpoint (sprint) -->
@@ -285,8 +271,6 @@ function readCoachLog(key: string): CoachMessage[] {
   styles: `
     .nowrap { flex-wrap: nowrap; }
     .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .macro-wrap { gap: 18px; }
-    .donut { flex: none; }
     .glass { flex: none; }
     .glass-water { fill: var(--water); opacity: 0.75; }
     .glass-line { fill: none; stroke: var(--water); stroke-width: 2.5; stroke-linejoin: round; }
@@ -316,7 +300,6 @@ export class DashboardPage implements OnInit, OnDestroy {
   protected readonly initial = initial;
   protected readonly tint = tintClass;
   protected readonly miniR = MINI_R;
-  protected readonly donutR = DONUT_R;
   protected readonly sparkW = SPARK_W;
   protected readonly sparkH = SPARK_H;
 
@@ -393,28 +376,8 @@ export class DashboardPage implements OnInit, OnDestroy {
     return { line, area: `${line} L${SPARK_W} ${SPARK_H} L0 ${SPARK_H} Z` };
   });
 
-  /** Protein / carbs / fat today, with their share of today's calories from macros (1 g = 4/4/9 kcal). */
-  readonly macros = computed(() => {
-    const t = this.summary()?.totals ?? { protein: 0, carbs: 0, fat: 0 };
-    const parts = [
-      { key: 'nutrients.protein', color: 'var(--saffron)', kcal: t.protein * 4 },
-      { key: 'nutrients.carbs', color: 'var(--mint)', kcal: t.carbs * 4 },
-      { key: 'nutrients.fat', color: 'var(--rose)', kcal: t.fat * 9 },
-    ];
-    const total = parts.reduce((sum, p) => sum + p.kcal, 0);
-    return parts.map((p) => ({ ...p, share: total ? (p.kcal / total) * 100 : 0 }));
-  });
-
-  /** Donut arcs: each starts where the previous ended; a small gap between them. */
-  readonly donut = computed(() => {
-    let start = 0;
-    return this.macros().map((m) => {
-      const len = (m.share / 100) * DONUT_C;
-      const arc = { color: m.color, dash: `${Math.max(0, len - 2).toFixed(1)} ${DONUT_C.toFixed(1)}`, offset: (-start).toFixed(1) };
-      start += len;
-      return arc;
-    });
-  });
+  /** Today's kcal and grams for the macros card. */
+  readonly macroTotals = computed(() => this.summary()?.totals ?? { calories: 0, protein: 0, fat: 0, carbs: 0 });
 
   readonly waterPct = computed(() => {
     const w = this.water();
@@ -489,6 +452,14 @@ export class DashboardPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.chart?.destroy();
+  }
+
+  /** The macros card saved new goals: update the calories card and the goal line in the weekly chart. */
+  onGoalSaved(goal: NutritionGoal): void {
+    this.summary.update((s) => (s ? { ...s, goal } : s));
+    this.week = this.week.map((d) => ({ ...d, goal: goal.daily_calories }));
+    this.weekDays.set(this.week);
+    this.drawChart();
   }
 
   /** Quick question chip: ask its text in the current language. */
