@@ -82,6 +82,7 @@ All under `/api/`, JWT required.
 | `GET clients/<id>/health/` | nutritionist only, own clients | HealthProfile or 404 |
 | `POST ml/recognize/` | (exists) | + every prediction's `dish` gets `restrictions: [codes]`, + top-level `warnings: [codes]` = the dish restrictions the user marked |
 | `POST ai/recognize/` | multipart `photo` | `{name, calories_100g, protein_100g, fat_100g, carbs_100g, matched_dish \| null, source: "gemini"}`. 503 if no key / error |
+| `POST ai/dishes/` | `{name, name_ru, name_kk, calories_100g, protein_100g, fat_100g, carbs_100g}` | Dish (201 new in category "Other", 200 = existing dish with the same English name). Saves a Gemini answer that has no `matched_dish` |
 | `POST ai/coach/` | `{message}` | `{answer}`. Prompt includes today's meals, goal, restrictions, conditions, language. 503 if no key / error |
 
 Gemini rules: key only in `backend/.env` (`GEMINI_API_KEY`, `GEMINI_MODEL`), SDK `google-genai`,

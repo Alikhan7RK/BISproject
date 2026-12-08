@@ -12,12 +12,12 @@ import re
 from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from nutrition.models import Dish
+from nutrition.models import Dish, DishCategory
 from nutrition.serializers import DishSerializer
 
 from . import gemini, prompts
@@ -27,6 +27,10 @@ MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # same limit as /api/ml/recognize/
 IMAGE_MIME_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 NUTRIENT_LIMITS = {"calories_100g": 900, "protein_100g": 100, "fat_100g": 100, "carbs_100g": 100}
 MAX_MESSAGE_CHARS = 500
+NAME_FIELDS = ("name", "name_ru", "name_kk")  # Gemini's dish name in EN / RU / KZ
+MAX_NAME_CHARS = 100
+# Category for dishes added from a Gemini answer (found by name_en, created if missing)
+OTHER_CATEGORY = {"name_en": "Other", "name_ru": "Другое", "name_kk": "Басқа"}
 
 
 def _unavailable(exc):
@@ -109,16 +113,65 @@ class AiRecognizeView(APIView):
             gemini.logger.error("Gemini recognize answer could not be read: %.200s", text)
             return _unavailable("AI answer could not be read. Please try again.")
 
-        result = {"is_food": is_food, "name": None, **{k: None for k in NUTRIENT_LIMITS}}
+        result = {"is_food": is_food, **{k: None for k in NAME_FIELDS}, **{k: None for k in NUTRIENT_LIMITS}}
         dish = None
         if is_food:
-            result["name"] = (answer.get("name") or "").strip()[:100] or None
+            for key in NAME_FIELDS:
+                result[key] = (answer.get(key) or "").strip()[:MAX_NAME_CHARS] or None
             for key, limit in NUTRIENT_LIMITS.items():
                 result[key] = _number(answer.get(key), limit)
             dish = match_dish(result["name"])
         result["matched_dish"] = DishSerializer(dish, context={"request": request}).data if dish else None
         result["source"] = "gemini"
         return Response(result)
+
+
+class AiDishInput(serializers.Serializer):
+    """Body of POST /api/ai/dishes/: the Gemini answer the user wants to save as a dish."""
+
+    name = serializers.CharField(max_length=MAX_NAME_CHARS)
+    name_ru = serializers.CharField(max_length=MAX_NAME_CHARS, required=False, allow_blank=True, allow_null=True)
+    name_kk = serializers.CharField(max_length=MAX_NAME_CHARS, required=False, allow_blank=True, allow_null=True)
+    calories_100g = serializers.FloatField(min_value=0, max_value=NUTRIENT_LIMITS["calories_100g"])
+    protein_100g = serializers.FloatField(min_value=0, max_value=100, required=False, default=0)
+    fat_100g = serializers.FloatField(min_value=0, max_value=100, required=False, default=0)
+    carbs_100g = serializers.FloatField(min_value=0, max_value=100, required=False, default=0)
+
+
+class AiDishCreateView(APIView):
+    """
+    POST /api/ai/dishes/ - turns Gemini's answer (a food we don't have, e.g. "Banana") into a Dish
+    in the "Other" category, so the normal meal saving works. A dish with the same English name
+    is reused instead of creating a duplicate (201 = created, 200 = already existed).
+    """
+
+    def post(self, request):
+        data = AiDishInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        name = v["name"].strip()
+        ctx = {"request": request}
+
+        existing = Dish.objects.filter(name_en__iexact=name).select_related("category").first()
+        if existing:
+            return Response(DishSerializer(existing, context=ctx).data)
+
+        category, _ = DishCategory.objects.get_or_create(
+            name_en=OTHER_CATEGORY["name_en"],
+            defaults={"name_ru": OTHER_CATEGORY["name_ru"], "name_kk": OTHER_CATEGORY["name_kk"]},
+        )
+        dish = Dish.objects.create(
+            category=category,
+            name_en=name,
+            name_ru=(v.get("name_ru") or "").strip(),
+            name_kk=(v.get("name_kk") or "").strip(),
+            ml_label=None,  # our CNN does not know this dish: manual / Gemini only
+            calories=round(v["calories_100g"], 1),
+            protein=round(v["protein_100g"], 1),
+            fat=round(v["fat_100g"], 1),
+            carbs=round(v["carbs_100g"], 1),
+        )
+        return Response(DishSerializer(dish, context=ctx).data, status=status.HTTP_201_CREATED)
 
 
 class CoachView(APIView):

@@ -11,7 +11,7 @@ import { AuthService } from '../../core/auth.service';
 import { LanguageService } from '../../core/language.service';
 import { DayCalories, DaySummary, Meal, MealType, WaterDay } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
-import { initial, localToday, tintClass } from '../../core/ui';
+import { initial, localToday, mealTypeForNow, tintClass } from '../../core/ui';
 import { CHART_FONT, WEEKDAY_KEYS, css, goalLinePlugin, parseDay } from '../../shared/chart';
 import { LocalDatePipe } from '../../shared/date.pipe';
 import { NUMBER_LOCALES, NumPipe, formatNumber } from '../../shared/num.pipe';
@@ -182,12 +182,23 @@ interface CoachMessage {
           </div>
         </article>
       }
-      <!-- Dashed slot: adds the next meal of the day that is still empty -->
-      <a class="add-slot" routerLink="/add-meal" role="listitem">
-        <span class="plus" aria-hidden="true">+</span>
-        @if (nextMealType(); as t) { {{ 'dashboard.addMealType' | translate: { type: ('mealType.' + t | translate) } }} }
-        @else { {{ 'nav.addMeal' | translate }} }
-      </a>
+      <!-- Dashed card: "+ Add meal" and a chip per meal type that is still empty today.
+           The chip that fits the time of day is highlighted; a chip opens Add meal with that type. -->
+      <div class="add-slot" role="listitem">
+        <a class="add-slot-main" routerLink="/add-meal" [queryParams]="{ type: nowType() }">
+          <span class="plus" aria-hidden="true">+</span>
+          {{ 'nav.addMeal' | translate }}
+        </a>
+        @if (missingTypes().length) {
+          <div class="add-slot-chips" role="group" [attr.aria-label]="'dashboard.missingMeals' | translate">
+            @for (t of missingTypes(); track t) {
+              <a class="chip" [class.active]="t === nowType()" routerLink="/add-meal" [queryParams]="{ type: t }">
+                {{ 'mealType.' + t | translate }}
+              </a>
+            }
+          </div>
+        }
+      </div>
     </div>
 
     <div class="dash-bottom">
@@ -355,8 +366,10 @@ export class DashboardPage implements OnInit, OnDestroy {
   readonly todayMeals = computed(() => [...this.meals()].sort((a, b) => a.eaten_at.localeCompare(b.eaten_at)));
   /** How many of the 4 meal types already have something ("2 of 4 meals"). */
   readonly filledCount = computed(() => MEAL_ORDER.filter((t) => this.meals().some((m) => m.meal_type === t)).length);
-  /** The first meal of the day that is still empty, for the "+ Add dinner" slot (null = all filled). */
-  readonly nextMealType = computed(() => MEAL_ORDER.find((t) => !this.meals().some((m) => m.meal_type === t)) ?? null);
+  /** Meal types with nothing logged today: one chip each on the "+ Add meal" card. */
+  readonly missingTypes = computed(() => MEAL_ORDER.filter((t) => !this.meals().some((m) => m.meal_type === t)));
+  /** The meal that fits the time of day (highlighted chip, default type for "+ Add meal"). */
+  readonly nowType = signal(mealTypeForNow());
 
   constructor() {
     // Redraw the chart with new labels when the user switches EN / RU / KZ

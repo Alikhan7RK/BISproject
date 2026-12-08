@@ -128,7 +128,10 @@ ML_MODEL_DIR = BASE_DIR / "ml" / "weights"
 # Plain AI Studio key. No key -> the AI endpoints answer 503, everything else still works.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
-GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite")
+# Comma-separated, tried in this order when the main model is busy or out of its daily quota
+GEMINI_FALLBACK_MODEL = os.getenv(
+    "GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite,gemini-3.8-flash,gemini-flash-lite-latest"
+)
 GEMINI_TIMEOUT_S = 30  # one Gemini request; the frontend also gives up after 30 s
 COACH_DAILY_LIMIT = 20  # AI coach questions per user per day (protects the API quota)
 

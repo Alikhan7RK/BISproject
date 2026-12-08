@@ -11,8 +11,10 @@ RECOGNIZE_PROMPT = """You are a nutrition assistant. Look at the photo.
 Step 1: decide if the photo shows food or a drink that a person would eat or drink.
 If it does NOT (a person, an animal, a room, an empty plate, packaging only, text, ...):
 answer is_food=false and set every other field to null.
-Step 2 (only if it is food): give the main dish as a short common English name
-(1-3 words, e.g. "plov", "caesar salad", "pizza") and its typical nutrition values PER 100 g:
+Step 2 (only if it is food): name the main dish with a short common name in the SINGULAR
+(1-3 words, e.g. "plov", "caesar salad", "banana", not "bananas"):
+name = English, name_ru = Russian, name_kk = Kazakh (Cyrillic). Start each name with a capital letter.
+Give its typical nutrition values PER 100 g:
 calories_100g (kcal), protein_100g, fat_100g, carbs_100g (grams).
 Answer only with JSON."""
 
@@ -22,12 +24,14 @@ RECOGNIZE_SCHEMA = {
     "properties": {
         "is_food": {"type": "boolean"},
         "name": {"type": ["string", "null"]},
+        "name_ru": {"type": ["string", "null"]},
+        "name_kk": {"type": ["string", "null"]},
         "calories_100g": {"type": ["number", "null"]},
         "protein_100g": {"type": ["number", "null"]},
         "fat_100g": {"type": ["number", "null"]},
         "carbs_100g": {"type": ["number", "null"]},
     },
-    "required": ["is_food", "name", "calories_100g", "protein_100g", "fat_100g", "carbs_100g"],
+    "required": ["is_food", "name", "name_ru", "name_kk", "calories_100g", "protein_100g", "fat_100g", "carbs_100g"],
 }
 
 

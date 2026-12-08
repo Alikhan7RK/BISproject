@@ -17,11 +17,11 @@ from accounts.models import User
 from nutrition.models import Dish, Meal
 
 PLOV_ANSWER = {
-    "is_food": True, "name": "Plov", "calories_100g": 180,
+    "is_food": True, "name": "Plov", "name_ru": "Плов", "name_kk": "Палау", "calories_100g": 180,
     "protein_100g": 6.5, "fat_100g": 8, "carbs_100g": 22,
 }
 NOT_FOOD_ANSWER = {
-    "is_food": False, "name": None, "calories_100g": None,
+    "is_food": False, "name": None, "name_ru": None, "name_kk": None, "calories_100g": None,
     "protein_100g": None, "fat_100g": None, "carbs_100g": None,
 }
 
@@ -33,6 +33,16 @@ def answer(text):
 
 def busy():
     return errors.APIError(503, {"error": {"code": 503, "message": "overloaded", "status": "UNAVAILABLE"}})
+
+
+def daily_quota_used_up():
+    """The real 429 the free tier sends after 20 requests a day (the coach bug of 8 Dec)."""
+    return errors.APIError(429, {"error": {
+        "code": 429, "status": "RESOURCE_EXHAUSTED",
+        "message": "You exceeded your current quota. Generate content requests per day limit exceeded on Free Tier.",
+        "details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                     "violations": [{"quotaId": "GenerateRequestsPerDayPerProject-FreeTier"}]}],
+    }})
 
 
 def png(name="meal.png"):
@@ -74,6 +84,8 @@ class AiTests(TestCase):
         self.assertEqual(res.status_code, 200, res.content)
         self.assertTrue(res.data["is_food"])
         self.assertEqual(res.data["name"], "Plov")
+        self.assertEqual(res.data["name_ru"], "Плов")
+        self.assertEqual(res.data["name_kk"], "Палау")
         self.assertEqual(res.data["calories_100g"], 180)
         self.assertEqual(res.data["matched_dish"]["ml_label"], "plov")
         self.assertEqual(res.data["source"], "gemini")
@@ -104,7 +116,7 @@ class AiTests(TestCase):
         res = self.recognize()
         self.assertEqual(res.status_code, 200)
         self.assertFalse(res.data["is_food"])
-        for key in ("name", "calories_100g", "protein_100g", "fat_100g", "carbs_100g", "matched_dish"):
+        for key in ("name", "name_ru", "name_kk", "calories_100g", "protein_100g", "fat_100g", "carbs_100g", "matched_dish"):
             self.assertIsNone(res.data[key], key)
 
     def test_busy_retry_then_fallback(self):
@@ -114,10 +126,51 @@ class AiTests(TestCase):
         self.assertEqual(self.models_called(), ["main-model", "main-model", "lite-model"])
 
     def test_busy_everywhere_returns_503(self):
-        self.gemini.models.generate_content.side_effect = [busy(), busy(), busy()]
+        # each model: one try + one retry
+        self.gemini.models.generate_content.side_effect = [busy(), busy(), busy(), busy()]
         res = self.recognize()
         self.assertEqual(res.status_code, 503)
         self.assertIn("detail", res.data)
+        self.assertEqual(self.models_called(), ["main-model", "main-model", "lite-model", "lite-model"])
+
+    def test_daily_quota_goes_straight_to_fallback(self):
+        """Regression (8 Dec): the coach always failed after the free tier's 20 requests a day.
+        The used-up model was retried, then a short 503 of the fallback ended everything."""
+        self.gemini.models.generate_content.side_effect = [daily_quota_used_up(), busy(), answer("Eat soup.")]
+        res = self.client.post("/api/ai/coach/", {"message": "Dinner?"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.data["answer"], "Eat soup.")
+        # no retry of the used-up model; the fallback gets its retry after a 503
+        self.assertEqual(self.models_called(), ["main-model", "lite-model", "lite-model"])
+
+    @override_settings(GEMINI_FALLBACK_MODEL=" lite-model , big-model,main-model,, lite-model")
+    def test_fallback_list_tried_in_order(self):
+        """Comma-separated fallbacks: spaces, empty items and repeats are ignored."""
+        from ai.gemini import model_chain
+
+        self.assertEqual(model_chain(), ["main-model", "lite-model", "big-model"])
+        # main: daily quota -> skipped; lite: 503 twice (one retry) -> next; big: answers
+        self.gemini.models.generate_content.side_effect = [
+            daily_quota_used_up(), busy(), busy(), answer("Eat soup."),
+        ]
+        res = self.client.post("/api/ai/coach/", {"message": "Dinner?"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(self.models_called(), ["main-model", "lite-model", "lite-model", "big-model"])
+
+    @override_settings(GEMINI_FALLBACK_MODEL="lite-model,big-model")
+    def test_fallback_list_all_out_of_quota(self):
+        self.gemini.models.generate_content.side_effect = [daily_quota_used_up()] * 3
+        res = self.client.post("/api/ai/coach/", {"message": "Dinner?"}, format="json")
+        self.assertEqual(res.status_code, 503)
+        self.assertIn("daily limit", res.data["detail"])
+        self.assertEqual(self.models_called(), ["main-model", "lite-model", "big-model"])
+
+    def test_daily_quota_everywhere_says_so(self):
+        self.gemini.models.generate_content.side_effect = [daily_quota_used_up(), daily_quota_used_up()]
+        res = self.client.post("/api/ai/coach/", {"message": "Dinner?"}, format="json")
+        self.assertEqual(res.status_code, 503)
+        self.assertIn("daily limit", res.data["detail"])
+        self.assertEqual(self.models_called(), ["main-model", "lite-model"])
 
     def test_bad_json_returns_503(self):
         self.gemini.models.generate_content.return_value = answer("I think it is plov")
@@ -138,6 +191,40 @@ class AiTests(TestCase):
         self.assertEqual(self.recognize().status_code, 503)
         self.assertEqual(self.client.post("/api/ai/coach/", {"message": "hi"}, format="json").status_code, 503)
         self.gemini.models.generate_content.assert_not_called()
+
+    # --- save a Gemini answer as a dish ---
+
+    BANANA = {"name": "Banana", "name_ru": "Банан", "name_kk": "Банан",
+              "calories_100g": 89, "protein_100g": 1.1, "fat_100g": 0.3, "carbs_100g": 22.8}
+
+    def test_ai_dish_created_in_other_category(self):
+        res = self.client.post("/api/ai/dishes/", self.BANANA, format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.data["name_en"], "Banana")
+        self.assertEqual(res.data["name_ru"], "Банан")
+        self.assertEqual(res.data["category"]["name_en"], "Other")
+        self.assertEqual(res.data["category"]["name_kk"], "Басқа")
+        self.assertIsNone(res.data["ml_label"])
+        self.assertEqual(float(res.data["calories"]), 89)
+        # the new dish can be logged like any other and is found by search
+        meal = self.client.post(
+            "/api/meals/",
+            {"dish": res.data["id"], "portion_grams": 120, "meal_type": "snack", "eaten_at": timezone.now().isoformat()},
+            format="json",
+        )
+        self.assertEqual(meal.status_code, 201, meal.content)
+        self.assertEqual(self.client.get("/api/dishes/", {"search": "банан"}).data["results"][0]["id"], res.data["id"])
+
+    def test_ai_dish_reused_by_name(self):
+        first = self.client.post("/api/ai/dishes/", self.BANANA, format="json")
+        again = self.client.post("/api/ai/dishes/", {**self.BANANA, "name": "banana", "calories_100g": 95}, format="json")
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(again.data["id"], first.data["id"])
+        self.assertEqual(Dish.objects.filter(name_en__iexact="banana").count(), 1)
+
+    def test_ai_dish_invalid_values_400(self):
+        for bad in ({**self.BANANA, "name": ""}, {**self.BANANA, "calories_100g": -5}, {"name": "Banana"}):
+            self.assertEqual(self.client.post("/api/ai/dishes/", bad, format="json").status_code, 400, bad)
 
     # --- coach ---
 

@@ -175,7 +175,9 @@ export interface HealthProfileInput {
 
 /** POST /api/ai/recognize/ (sprint, Nurasyl): Gemini's second opinion on a photo. */
 export interface AiRecognition {
-  name: string;
+  name: string; // English, singular ("Banana")
+  name_ru?: string | null;
+  name_kk?: string | null;
   calories_100g: number;
   protein_100g: number;
   fat_100g: number;
