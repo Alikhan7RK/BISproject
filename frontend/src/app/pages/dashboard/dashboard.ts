@@ -13,6 +13,7 @@ import { DayCalories, DaySummary, Meal, MealType, WaterDay } from '../../core/mo
 import { ThemeService } from '../../core/theme.service';
 import { initial, localToday, tintClass } from '../../core/ui';
 import { CHART_FONT, WEEKDAY_KEYS, css, goalLinePlugin, parseDay } from '../../shared/chart';
+import { LocalDatePipe } from '../../shared/date.pipe';
 import { NUMBER_LOCALES, NumPipe } from '../../shared/num.pipe';
 
 const GOAL_DATASET = 2; // index of the "Daily goal" dataset in the weekly chart
@@ -27,13 +28,10 @@ const DONUT_C = 2 * Math.PI * DONUT_R;
 const SPARK_W = 200;
 const SPARK_H = 54;
 
-// Hero photo: the first of these dishes that has an image (Dish.image), else a soft placeholder
+// Hero photo: the first of these dishes that has an image (Dish.image), else any salad photo, else a soft placeholder
 const HERO_DISHES = ['greek_salad', 'caesar_salad'];
 
 const MEAL_ORDER: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
-
-// Intl locale for each UI language (Angular itself only has the English locale registered)
-const DATE_LOCALES = { en: 'en-GB', ru: 'ru-RU', kk: 'kk-KZ' };
 
 /** One bubble in the AI coach chat: our own text, or a translation key (intro, error). */
 interface CoachMessage {
@@ -45,7 +43,7 @@ interface CoachMessage {
 
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterLink, FormsModule, TranslatePipe, DatePipe, NumPipe],
+  imports: [RouterLink, FormsModule, TranslatePipe, DatePipe, NumPipe, LocalDatePipe],
   template: `
     <!-- Hero: headline + subline + button on the left, a big food photo on the right -->
     <section class="hero-v3 rise" [attr.aria-label]="'dashboard.today' | translate">
@@ -54,7 +52,7 @@ interface CoachMessage {
       <svg class="leaf leaf-3" width="42" height="42" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19C5 10 11 5 20 4c-1 9-6 15-15 15zM5 19l8-8" /></svg>
 
       <div class="hero-copy">
-        <span class="muted">{{ dateLabel() }}</span>
+        <span class="muted">{{ today | localDate: 'long' }}</span>
         <h1 class="hero-title">{{ greetingKey() | translate: { name: name() } }}</h1>
         <p class="hero-sub">
           {{ 'dashboard.heroSub' | translate }}
@@ -72,7 +70,7 @@ interface CoachMessage {
 
       <div class="hero-photo">
         @if (heroImage(); as src) {
-          <img [src]="src" alt="" />
+          <img [src]="src" alt="" (error)="heroImage.set(null)" />
         } @else {
           <!-- no dish photo on this computer: a soft green bowl instead -->
           <svg width="46%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M3 12h18a9 9 0 0 1-18 0zM9 12c0-3 1.5-5 4-6M12 12c.5-2 2-3.5 4-4" /></svg>
@@ -160,8 +158,9 @@ interface CoachMessage {
       @for (m of todayMeals(); track m.id) {
         <article class="card meal-card lift" role="listitem">
           <div class="photo meal-photo" [class]="tint(m.dish_detail.id)">
-            @if (m.dish_detail.image) { <img [src]="m.dish_detail.image" alt="" loading="lazy" /> }
-            @else { {{ initial(lang.localName(m.dish_detail)) }} }
+            <!-- the letter sits under the photo: it shows only when there is no image (or the file is missing) -->
+            {{ initial(lang.localName(m.dish_detail)) }}
+            @if (m.dish_detail.image) { <img [src]="m.dish_detail.image" alt="" loading="lazy" (error)="$any($event.target).style.display = 'none'" /> }
           </div>
           <div class="meal-body">
             <div class="row between nowrap">
@@ -289,13 +288,8 @@ export class DashboardPage implements OnInit, OnDestroy {
     return 'dashboard.goodEvening';
   });
 
-  /** "Monday, 7 December" in the selected language (re-computed when the language changes). */
-  readonly dateLabel = computed(() => {
-    const text = new Intl.DateTimeFormat(DATE_LOCALES[this.lang.current()], {
-      weekday: 'long', day: 'numeric', month: 'long',
-    }).format(new Date());
-    return text.charAt(0).toUpperCase() + text.slice(1); // RU/KZ weekdays start lower-case
-  });
+  /** Shown as "Monday, 7 December" in the hero (our own month names: browsers have none for Kazakh). */
+  protected readonly today = new Date();
 
   /** kcal left today (negative = over the goal). */
   readonly left = computed(() => {
@@ -384,10 +378,12 @@ export class DashboardPage implements OnInit, OnDestroy {
       this.weekDays.set(days);
       this.drawChart();
     });
-    // Hero photo: greek salad, else caesar salad, if this computer has their photos
+    // Hero photo: greek salad, else caesar salad, else any salad with a photo, else the placeholder
     this.api.allDishes('salad').subscribe({
       next: (dishes) => {
-        const found = HERO_DISHES.map((label) => dishes.find((d) => d.ml_label === label && d.image)).find(Boolean);
+        const found =
+          HERO_DISHES.map((label) => dishes.find((d) => d.ml_label === label && d.image)).find(Boolean) ??
+          dishes.find((d) => d.image);
         this.heroImage.set(found?.image ?? null);
       },
       error: () => {}, // the placeholder stays

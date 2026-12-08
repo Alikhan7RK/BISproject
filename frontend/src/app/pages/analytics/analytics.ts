@@ -11,6 +11,7 @@ import { Dish, Meal } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
 import { dayString, initial, localDay, periodStart, tintClass } from '../../core/ui';
 import { CHART_FONT, WEEKDAY_KEYS, css, goalLinePlugin, parseDay, withAlpha } from '../../shared/chart';
+import { formatDate } from '../../shared/date.pipe';
 import { NUMBER_LOCALES, NumPipe } from '../../shared/num.pipe';
 
 type Period = 'w1' | 'm1' | 'm3';
@@ -22,9 +23,6 @@ const TOP_FOODS = 5; // how many most-logged dishes to show
 // "Your progress" ring (SVG units)
 const PROGRESS_R = 58;
 const PROGRESS_C = 2 * Math.PI * PROGRESS_R;
-
-// Short dates for 1M / 3M labels ("7 Dec")
-const DATE_LOCALES = { en: 'en-GB', ru: 'ru-RU', kk: 'kk-KZ' };
 
 /** One day of the period, added up from the meals list. */
 interface DayTotals {
@@ -77,8 +75,8 @@ interface DayTotals {
             @for (f of topFoods(); track f.dish.id) {
               <div class="food">
                 <div class="photo food-photo" [class]="tint(f.dish.id)" [title]="lang.localName(f.dish)">
-                  @if (f.dish.image) { <img [src]="f.dish.image" alt="" loading="lazy" /> }
-                  @else { {{ initial(lang.localName(f.dish)) }} }
+                  {{ initial(lang.localName(f.dish)) }}
+                  @if (f.dish.image) { <img [src]="f.dish.image" alt="" loading="lazy" (error)="$any($event.target).style.display = 'none'" /> }
                 </div>
                 <span class="food-name">{{ lang.localName(f.dish) }}</span>
                 <span class="muted small">{{ 'analytics.times' | translate: { n: f.count } }}</span>
@@ -291,12 +289,11 @@ export class AnalyticsPage implements OnInit, OnDestroy {
       const card = css('--card');
       const goal = this.goal();
       const week = this.period() === 'w1';
-      const short = new Intl.DateTimeFormat(DATE_LOCALES[this.lang.current()], { day: 'numeric', month: 'short' });
 
       // 1W: "Mon 7"; 1M / 3M: "7 Dec" (Chart.js skips labels that do not fit)
       const labels = days.map((d) => {
         const day = parseDay(d.date);
-        return week ? `${t[WEEKDAY_KEYS[day.getDay()]]} ${day.getDate()}` : short.format(day);
+        return week ? `${t[WEEKDAY_KEYS[day.getDay()]]} ${day.getDate()}` : formatDate(this.translate, day, 'short');
       });
 
       this.lineChart?.destroy(); // Chart.js cannot change everything in place, so we draw a new one

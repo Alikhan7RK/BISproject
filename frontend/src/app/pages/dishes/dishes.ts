@@ -51,8 +51,8 @@ const SEARCH_DELAY_MS = 250; // wait until the user stops typing before asking t
         @for (d of dishes(); track d.id) {
           <article class="card dish lift">
             <div class="photo dish-photo" [class]="tint(d.id)">
-              @if (d.image) { <img [src]="d.image" alt="" loading="lazy" /> }
-              @else { {{ initial(lang.localName(d)) }} }
+              {{ initial(lang.localName(d)) }}
+              @if (d.image) { <img [src]="d.image" alt="" loading="lazy" (error)="$any($event.target).style.display = 'none'" /> }
             </div>
             <div class="dish-body">
               <span class="chip clip" [title]="lang.localName(d.category)">{{ lang.localName(d.category) }}</span>

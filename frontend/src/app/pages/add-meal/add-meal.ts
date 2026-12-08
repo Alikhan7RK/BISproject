@@ -73,8 +73,8 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
           <button type="button" class="best rise" [class.on]="selected()?.id === b.dish.id" [attr.aria-pressed]="selected()?.id === b.dish.id"
                   (click)="select(b.dish, b.confidence)">
             <span class="photo best-thumb" [class]="tint(b.dish.id)">
-              @if (b.dish.image || previewUrl(); as src) { <img [src]="src" alt="" /> }
-              @else { {{ initial(lang.localName(b.dish)) }} }
+              {{ initial(lang.localName(b.dish)) }}
+              @if (b.dish.image || previewUrl(); as src) { <img [src]="src" alt="" (error)="$any($event.target).style.display = 'none'" /> }
             </span>
             <span class="best-text">
               <span class="row between best-top">
@@ -232,7 +232,8 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
     .add-grid { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
     .add-col { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
     .add-col .card, .add-col .warn-box { margin: 0; }
-    .scanner { position: relative; overflow: hidden; aspect-ratio: 4 / 3; border-radius: 26px; background: var(--hero); color: var(--hero-soft);
+    /* contain: paint = nothing inside (scan line, chip) can ever be drawn outside the frame */
+    .scanner { position: relative; overflow: hidden; contain: paint; aspect-ratio: 4 / 3; border-radius: 26px; background: var(--hero); color: var(--hero-soft);
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
     .scanner-hint { font-weight: 600; padding: 0 60px; text-align: center; }
     .preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
