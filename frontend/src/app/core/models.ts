@@ -181,6 +181,7 @@ export interface AiRecognition {
   fat_100g: number;
   carbs_100g: number;
   matched_dish: Dish | null; // a dish from our catalog with the same name, if any
+  is_food?: boolean; // false = no food on the photo; missing (older backend) means true
   source: 'gemini';
 }
 

@@ -17,6 +17,12 @@ import { NumPipe } from '../../shared/num.pipe';
  */
 const MIN_CONFIDENCE = 0.6;
 
+/**
+ * Below this (and with no answer from Gemini) the photo probably shows no food at all
+ * (a keyboard, a face): we say so calmly instead of listing three random dishes.
+ */
+const NO_FOOD_CONFIDENCE = 0.3;
+
 const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
 
 /**
@@ -28,6 +34,8 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
   selector: 'app-add-meal',
   imports: [FormsModule, RouterLink, TranslatePipe, NumPipe],
   template: `
+    <!-- One centered column until there is something to show on the right, then two columns -->
+    <div class="add-wrap" [class.two]="twoCol()">
     <div class="page-head">
       <div>
         <a class="btn secondary icon" routerLink="/dashboard" [attr.aria-label]="'common.back' | translate">
@@ -69,7 +77,7 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
         </div>
 
         <!-- Best result: a white card that overlaps the bottom of the photo -->
-        @if (best(); as b) {
+        @if (!hideSuggestions() && best(); as b) {
           <button type="button" class="best rise" [class.on]="selected()?.id === b.dish.id" [attr.aria-pressed]="selected()?.id === b.dish.id"
                   (click)="select(b.dish, b.confidence)">
             <span class="photo best-thumb" [class]="tint(b.dish.id)">
@@ -139,9 +147,28 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
         }
       </section>
 
-      <section class="add-col">
+      @if (twoCol()) {
+      <section class="add-col rise">
+        <!-- No food on the photo (Gemini says so, or our model is very unsure and Gemini is unavailable) -->
+        @if (hideSuggestions()) {
+          <div class="card nofood rise" role="status">
+            <span class="nofood-icon" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4M8.5 11h5" /></svg>
+            </span>
+            <p class="nofood-text">{{ (noFood() === 'gemini' ? 'addMeal.noFood' : 'addMeal.noFoodLowConf') | translate }}</p>
+            <div class="row nofood-btns">
+              <label class="btn secondary file-btn">
+                <input class="file-input" type="file" accept="image/*" (change)="onFile($event)" />
+                {{ 'addMeal.changePhoto' | translate }}
+              </label>
+              <button type="button" class="btn file-btn" (click)="openManual()">{{ 'addMeal.chooseManuallyShort' | translate }}</button>
+            </div>
+            <button type="button" class="link-btn small" (click)="showAnyway.set(true)">{{ 'addMeal.showAnyway' | translate }}</button>
+          </div>
+        }
+
         <!-- The model always answers with one of its classes, so a weak guess gets a warning instead of auto-select -->
-        @if (lowConfidence()) {
+        @if (lowConfidence() && !hideSuggestions()) {
           <div class="warn-box rise" role="status">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></svg>
             <span>{{ 'addMeal.lowConfidence' | translate }}</span>
@@ -149,7 +176,7 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
         }
 
         <!-- Our model and Gemini named different dishes: the user decides -->
-        @if (geminiDisagrees()) {
+        @if (geminiDisagrees() && !hideSuggestions()) {
           <div class="warn-box rise" role="status">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></svg>
             <span>{{ 'addMeal.notSure' | translate }}</span>
@@ -157,7 +184,7 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
         }
 
         <!-- 2. AI suggestions: our top 3 (+ Gemini's answer as a 4th card when it disagrees) -->
-        @if (predictions().length || geminiDisagrees()) {
+        @if ((predictions().length || geminiDisagrees()) && !hideSuggestions()) {
           <div class="card rise">
             <div class="card-head">
               <h2>{{ 'addMeal.suggestions' | translate }}</h2>
@@ -271,11 +298,23 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
           </div>
         }
       </section>
+      }
+    </div>
     </div>
   `,
   styles: `
-    .add-grid { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
-    .add-col { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+    /* Empty state: one centered column; with results: two columns (max-width grows smoothly) */
+    .add-wrap { max-width: 720px; margin-inline: auto; transition: max-width 0.35s ease; }
+    .add-wrap.two { max-width: 1180px; }
+    .add-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
+    @media (min-width: 900px) { .two .add-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (prefers-reduced-motion: reduce) { .add-wrap { transition: none; } }
+    .add-col { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+    .nofood { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+    .nofood-icon { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+    .nofood-text { margin: 0; font-weight: 600; line-height: 1.5; }
+    .nofood-btns { width: 100%; }
+    .link-btn { border: 0; background: none; padding: 6px; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
     .add-col .card, .add-col .warn-box { margin: 0; }
     /* contain: paint = nothing inside (scan line, chip) can ever be drawn outside the frame */
     .scanner { position: relative; overflow: hidden; contain: paint; aspect-ratio: 4 / 3; border-radius: 26px; background: var(--hero); color: var(--hero-soft);
@@ -358,6 +397,7 @@ export class AddMealPage implements OnInit, OnDestroy {
   // Low confidence + manual search state
   lowConfidence = signal(false);
   manualOpen = signal(false);
+  private manualAuto = false; // the catalog was opened by the code (not by the user's click)
   query = '';
   results = signal<Dish[]>([]);
   searching = signal(false);
@@ -374,15 +414,38 @@ export class AddMealPage implements OnInit, OnDestroy {
   geminiState = signal<'idle' | 'asking' | 'done' | 'failed'>('idle');
   private geminiSub?: Subscription;
 
+  /** The user pressed "Show suggestions anyway" under the no-food box. */
+  showAnyway = signal(false);
+
+  /**
+   * Why we think there is no food: 'gemini' = Gemini says is_food: false; 'lowConf' = Gemini is
+   * unavailable and our top-1 is below 30%. null = there is food (or we don't know yet).
+   */
+  readonly noFood = computed<'gemini' | 'lowConf' | null>(() => {
+    if (this.gemini()?.is_food === false) return 'gemini';
+    const top = this.predictions()[0];
+    if (this.geminiState() === 'failed' && top && top.confidence < NO_FOOD_CONFIDENCE) return 'lowConf';
+    return null;
+  });
+
+  /** While the no-food box is shown, the dish suggestions stay hidden. */
+  readonly hideSuggestions = computed(() => !!this.noFood() && !this.showAnyway());
+
+  /** Two columns only when the right column has something to show; before that one centered column. */
+  readonly twoCol = computed(
+    () => this.predictions().length > 0 || !!this.gemini() || this.manualOpen() || !!this.selected() || this.lowConfidence(),
+  );
+
   /** Gemini named the same dish as our top-1 -> "Confirmed by Gemini" badge. */
   readonly geminiAgrees = computed(() => {
     const g = this.gemini();
+    if (g?.is_food === false) return false;
     const top = this.predictions()[0]?.dish;
     return !!g && !!top && sameDish(g, top);
   });
 
   /** Gemini answered something else (or our model has no answer) -> 4th card + "Not sure". */
-  readonly geminiDisagrees = computed(() => !!this.gemini() && !this.geminiAgrees());
+  readonly geminiDisagrees = computed(() => !!this.gemini() && this.gemini()?.is_food !== false && !this.geminiAgrees());
 
   constructor() {
     this.searches
@@ -440,6 +503,7 @@ export class AddMealPage implements OnInit, OnDestroy {
     this.geminiSub?.unsubscribe();
     this.gemini.set(null);
     this.geminiState.set('idle');
+    this.showAnyway.set(false);
   }
 
   recognize(): void {
@@ -454,8 +518,11 @@ export class AddMealPage implements OnInit, OnDestroy {
     this.geminiState.set('asking');
     this.geminiSub = this.api.aiRecognize(this.file).subscribe({
       next: (res) => {
-        this.gemini.set(res?.name ? res : null);
-        this.geminiState.set(res?.name ? 'done' : 'failed');
+        // a usable answer has a dish name, or says there is no food (then the name may be empty)
+        const ok = !!res && (!!res.name || res.is_food === false);
+        this.gemini.set(ok ? res : null);
+        this.geminiState.set(ok ? 'done' : 'failed');
+        if (ok && res.is_food === false) this.clearAutoChoice();
       },
       error: () => this.geminiState.set('failed'),
     });
@@ -464,11 +531,14 @@ export class AddMealPage implements OnInit, OnDestroy {
       next: (res) => {
         this.predictions.set(res.predictions);
         const best = res.predictions[0]; // predictions come sorted, the first one is the most likely
-        if (best && best.confidence >= MIN_CONFIDENCE) {
+        if (this.gemini()?.is_food === false) {
+          // Gemini already said "no food": no auto-choice, the no-food box is shown
+        } else if (best && best.confidence >= MIN_CONFIDENCE) {
           this.select(best.dish, best.confidence); // sure enough -> pre-select it
         } else {
           this.lowConfidence.set(true); // not sure -> warn and let the user choose
-          this.openManual();
+          // below 30% it may be no food at all: wait for Gemini instead of opening the catalog
+          if (!best || best.confidence >= NO_FOOD_CONFIDENCE) this.openManual(true);
         }
         this.loading.set(false);
       },
@@ -476,10 +546,20 @@ export class AddMealPage implements OnInit, OnDestroy {
         // 503 = weights are missing or torch is not installed on the server
         this.error.set(err.status === 503 ? 'addMeal.modelNotReady' : 'addMeal.recognizeFailed');
         this.predictions.set([]);
-        this.openManual(); // the user can still add the meal without the AI
+        this.openManual(true); // the user can still add the meal without the AI
         this.loading.set(false);
       },
     });
+  }
+
+  /**
+   * Gemini says there is no food: undo what WE chose automatically (a pre-selected dish, the
+   * catalog we opened), so no "pizza 62%" confirm card stays under the no-food box.
+   * A dish the user picked by hand (confidence null) stays.
+   */
+  private clearAutoChoice(): void {
+    if (this.selected() && this.confidence !== null) this.selected.set(null);
+    if (!this.selected() && this.manualAuto) this.manualOpen.set(false);
   }
 
   /** confidence = the AI's confidence, or null when the user picked the dish manually. */
@@ -504,7 +584,8 @@ export class AddMealPage implements OnInit, OnDestroy {
   }
 
   /** Opens the manual search and shows the start of the catalog. */
-  openManual(): void {
+  openManual(auto = false): void {
+    this.manualAuto = auto;
     this.manualOpen.set(true);
     this.searchDishes();
   }

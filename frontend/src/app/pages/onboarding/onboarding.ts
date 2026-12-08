@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -12,41 +12,42 @@ import { Plan, calculatePlan } from '../../core/plan';
 import { ThemeService } from '../../core/theme.service';
 import { NumPipe } from '../../shared/num.pipe';
 
-type StepId = 'goal' | 'focus' | 'sex' | 'body' | 'activity' | 'restrictions' | 'conditions' | 'plan';
+type StepId = 'goal' | 'focus' | 'sex' | 'age' | 'body' | 'activity' | 'restrictions' | 'conditions' | 'plan';
 type ChoiceStep = 'goal' | 'focus' | 'sex' | 'activity' | 'restrictions' | 'conditions';
 
 /**
  * One onboarding screen. All texts are translation keys built from the id:
  * onboarding.steps.<id>.kind/title/hint/why/whyText, options onboarding.opts.<id>.<code>,
  * the small grey line under an option onboarding.subs.<id>.<code>.
+ * Every step has a hint, so all steps have the same structure (and the same height).
  */
 interface Step {
   id: StepId;
   options?: string[]; // codes of the choices (sent to the API as they are)
   multi?: boolean; // checkboxes instead of radio buttons
   withSub?: boolean; // options have a second line
-  hint?: boolean; // the title has a grey hint under it
   grid?: boolean; // options in two columns
 }
 
 const STEPS: Step[] = [
   { id: 'goal', options: ['lose', 'keep', 'gain'], withSub: true },
-  { id: 'focus', options: ['nutrition', 'activity', 'habits', 'other'], multi: true, hint: true },
-  { id: 'sex', options: ['male', 'female'], hint: true, grid: true },
+  { id: 'focus', options: ['nutrition', 'activity', 'habits', 'other'], multi: true },
+  { id: 'sex', options: ['male', 'female'], grid: true },
+  { id: 'age' },
   { id: 'body' },
-  { id: 'activity', options: ['low', 'moderate', 'high'], withSub: true, hint: true },
+  { id: 'activity', options: ['low', 'moderate', 'high'], withSub: true },
   {
-    id: 'restrictions', multi: true, hint: true, grid: true,
+    id: 'restrictions', multi: true, grid: true,
     options: ['gluten', 'dairy', 'nuts', 'eggs', 'seafood', 'vegetarian', 'halal', 'none'],
   },
   {
-    id: 'conditions', multi: true, hint: true, grid: true,
+    id: 'conditions', multi: true, grid: true,
     options: ['diabetes', 'hypertension', 'cholesterol', 'digestive', 'heart', 'thyroid', 'none', 'private'],
   },
   { id: 'plan' },
 ];
 const PLAN_INDEX = STEPS.length - 1;
-const QUESTION_STEPS = STEPS.length - 1; // "Step N of 7": the plan is not a question
+const QUESTION_STEPS = STEPS.length - 1; // "Step N of 8": the plan is not a question
 
 /** Choosing one of these clears the others (and choosing another option clears them). */
 const EXCLUSIVE = ['none', 'private'];
@@ -70,7 +71,7 @@ const DEFAULT_ANSWERS: Record<ChoiceStep, string[]> = {
 const DEFAULT_BODY: Body = { birthYear: 2006, height: 177, weight: 75, target: 75 };
 
 /**
- * /onboarding: 7 questions + "Your plan" (docs/design/Onboarding.dc.html).
+ * /onboarding: 8 questions + "Your plan" (docs/design/Onboarding.dc.html; age got its own step).
  * The plan is calculated in the browser (core/plan.ts) and saved as the NutritionGoal with the
  * existing PATCH /api/goal/. The answers also go to PUT /api/profile/health/ if the backend has it.
  * Shown as a full-screen layer over the app (position: fixed), like the design.
@@ -79,7 +80,7 @@ const DEFAULT_BODY: Body = { birthYear: 2006, height: 177, weight: 75, target: 7
   selector: 'app-onboarding',
   imports: [FormsModule, TranslatePipe, NumPipe],
   template: `
-    <div class="ob">
+    <div class="ob" #layer>
       <!-- Left: dark green "why we ask" panel -->
       <aside class="ob-side">
         <svg class="ob-orn" width="420" height="294" viewBox="0 0 100 70" aria-hidden="true">
@@ -106,19 +107,24 @@ const DEFAULT_BODY: Body = { birthYear: 2006, height: 177, weight: 75, target: 7
 
       <!-- Right: the question -->
       <main class="ob-main">
+        <!-- One layout for every step: header, content (grows), buttons at the bottom.
+             The column has a fixed min-height and is centered, so the title never jumps between steps. -->
         <div class="ob-col">
-          <div class="ob-progress" role="progressbar" [attr.aria-valuenow]="index() + 1" aria-valuemin="1" [attr.aria-valuemax]="steps.length">
-            <span [style.width.%]="((index() + 1) / steps.length) * 100"></span>
+          <div class="ob-head">
+            <div class="ob-progress" role="progressbar" [attr.aria-valuenow]="index() + 1" aria-valuemin="1" [attr.aria-valuemax]="steps.length">
+              <span [style.width.%]="((index() + 1) / steps.length) * 100"></span>
+            </div>
+            <div class="row between ob-top">
+              <span class="muted small">{{ 'onboarding.steps.' + step().id + '.kind' | translate }}</span>
+              <!-- visibility (not @if) keeps the row the same height on the plan step -->
+              <button type="button" class="ob-skip" [class.hidden]="isPlan()" [attr.aria-hidden]="isPlan()" [tabindex]="isPlan() ? -1 : 0"
+                      (click)="skip()">{{ 'onboarding.skip' | translate }}</button>
+            </div>
+            <h1 class="ob-title">{{ 'onboarding.steps.' + step().id + '.title' | translate }}</h1>
+            <p class="muted ob-hint">{{ 'onboarding.steps.' + step().id + '.hint' | translate }}</p>
           </div>
-          <div class="row between ob-top">
-            <span class="muted small">{{ 'onboarding.steps.' + step().id + '.kind' | translate }}</span>
-            @if (!isPlan()) {
-              <button type="button" class="ob-skip" (click)="skip()">{{ 'onboarding.skip' | translate }}</button>
-            }
-          </div>
-          <h1 class="ob-title">{{ 'onboarding.steps.' + step().id + '.title' | translate }}</h1>
-          @if (step().hint) { <p class="muted ob-hint">{{ 'onboarding.steps.' + step().id + '.hint' | translate }}</p> }
 
+          <div class="ob-content">
           <!-- Choice steps: big option buttons (radio or checkbox look) -->
           @if (step().options; as opts) {
             <div class="ob-opts" [class.two]="step().grid" [attr.role]="step().multi ? 'group' : 'radiogroup'">
@@ -139,12 +145,22 @@ const DEFAULT_BODY: Body = { birthYear: 2006, height: 177, weight: 75, target: 7
             </div>
           }
 
-          <!-- Body step: four number fields -->
+          <!-- Age step: only the birth year, and the age it means -->
+          @if (step().id === 'age') {
+            <div class="ob-age">
+              <label class="ob-field">{{ 'onboarding.body.birthYear' | translate }}
+                <span class="ob-input ob-input-big"><input type="number" inputmode="numeric" [(ngModel)]="body.birthYear" min="1920" [max]="maxYear" /></span>
+              </label>
+              <p class="ob-age-line" aria-live="polite">
+                @if (age(); as a) { {{ ageKey(a) | translate: { n: a } }} }
+              </p>
+            </div>
+            @if (ageError()) { <p class="error" role="alert">{{ 'onboarding.body.invalidYear' | translate }}</p> }
+          }
+
+          <!-- Body step: height, current and target weight -->
           @if (step().id === 'body') {
             <div class="ob-fields">
-              <label class="ob-field">{{ 'onboarding.body.birthYear' | translate }}
-                <span class="ob-input"><input type="number" inputmode="numeric" [(ngModel)]="body.birthYear" min="1920" [max]="maxYear" /></span>
-              </label>
               <label class="ob-field">{{ 'onboarding.body.height' | translate }}
                 <span class="ob-input"><input type="number" inputmode="decimal" [(ngModel)]="body.height" /><span class="muted">{{ 'profile.cm' | translate }}</span></span>
               </label>
@@ -187,6 +203,7 @@ const DEFAULT_BODY: Body = { birthYear: 2006, height: 177, weight: 75, target: 7
           }
 
           @if (saveError()) { <p class="error" role="alert">{{ 'onboarding.saveError' | translate }}</p> }
+          </div>
 
           <div class="ob-nav">
             <button type="button" class="ob-back" [attr.aria-label]="'common.back' | translate" (click)="back()">
@@ -220,14 +237,22 @@ const DEFAULT_BODY: Body = { birthYear: 2006, height: 177, weight: 75, target: 7
     .ob-controls .segmented button.active { background: var(--saffron); color: var(--on-saffron); }
     .ob-theme { border: 1px solid rgba(255, 255, 255, 0.25); background: transparent; color: var(--hero-text); border-radius: 10px;
       padding: 0 14px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; }
-    .ob-main { flex: 999 1 520px; min-width: 0; box-sizing: border-box; padding: 40px 32px; display: flex; justify-content: center; }
-    .ob-col { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 22px; }
+    /* The column has the same min-height on every step and is centered -> the title never moves */
+    .ob-main { flex: 999 1 520px; min-width: 0; box-sizing: border-box; padding: 40px 32px; display: flex; justify-content: center; align-items: center; }
+    .ob-col { width: 100%; max-width: 560px; min-height: 640px; display: flex; flex-direction: column; gap: 22px; }
+    .ob-head { display: flex; flex-direction: column; gap: 14px; }
+    .ob-content { flex: 1; display: flex; flex-direction: column; gap: 14px; }
     .ob-progress { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
     .ob-progress > span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.25s ease; }
     .ob-top { flex-wrap: nowrap; }
+    .ob-skip.hidden { visibility: hidden; }
     .ob-skip { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; min-height: 44px; cursor: pointer; }
     .ob-title { margin: 0; font-family: var(--font-head); font-size: 30px; font-weight: 800; letter-spacing: -0.4px; }
-    .ob-hint { margin: -10px 0 0; line-height: 1.5; }
+    .ob-hint { margin: -4px 0 0; line-height: 1.5; min-height: 3em; } /* room for 2 lines on every step */
+    .ob-age { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+    .ob-age .ob-field { width: min(100%, 260px); }
+    .ob-input-big input { font-size: 28px; }
+    .ob-age-line { margin: 0; min-height: 1.5em; font-family: var(--font-head); font-size: 22px; font-weight: 800; color: var(--accent); }
     .ob-opts { display: flex; flex-direction: column; gap: 10px; }
     .ob-opts.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ob-opt { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px; min-height: 60px;
@@ -239,7 +264,7 @@ const DEFAULT_BODY: Body = { birthYear: 2006, height: 177, weight: 75, target: 7
       border: 2px solid var(--border); color: var(--on-accent); }
     .ob-tick.square { border-radius: 7px; }
     .ob-opt.on .ob-tick { border-color: var(--accent); background: var(--accent); }
-    .ob-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .ob-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
     .ob-field { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--text); }
     .ob-input { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--card); border-radius: 12px; padding: 0 14px; min-height: 52px; }
     .ob-input:focus-within { border-color: var(--accent); }
@@ -254,7 +279,7 @@ const DEFAULT_BODY: Body = { birthYear: 2006, height: 177, weight: 75, target: 7
     .ob-tile strong { font-size: 18px; font-weight: 800; }
     .ob-summary { padding: 14px 16px; line-height: 1.6; }
     .ob-note { margin: 0; }
-    .ob-nav { display: flex; gap: 10px; margin-top: 6px; }
+    .ob-nav { display: flex; gap: 10px; margin-top: auto; }
     .ob-back { width: 52px; min-height: 52px; flex: none; border-radius: 14px; border: 1px solid var(--border); background: var(--card); color: var(--text);
       display: grid; place-items: center; cursor: pointer; }
     .ob-next { flex: 1; min-height: 52px; border-radius: 14px; font-size: 15px; }
@@ -262,7 +287,9 @@ const DEFAULT_BODY: Body = { birthYear: 2006, height: 177, weight: 75, target: 7
       .ob-side { border-radius: 0 0 28px 28px; padding: 24px; gap: 10px; }
       .ob-big { font-size: 48px; }
       .ob-why { font-size: 22px; }
-      .ob-main { padding: 24px 18px 40px; }
+      .ob-main { padding: 24px 18px 40px; align-items: flex-start; }
+      .ob-col { min-height: 0; }
+      .ob-fields { grid-template-columns: minmax(0, 1fr); }
       .ob-title { font-size: 24px; }
       .ob-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
@@ -284,6 +311,7 @@ export class OnboardingPage implements OnInit {
   body: Body = { ...DEFAULT_BODY };
   plan = signal<Plan | null>(null);
   bodyError = signal(false);
+  ageError = signal(false);
   saving = signal(false);
   saveError = signal(false);
 
@@ -291,6 +319,17 @@ export class OnboardingPage implements OnInit {
   readonly isPlan = computed(() => this.index() === PLAN_INDEX);
   readonly stepNo = computed(() => Math.min(this.index() + 1, QUESTION_STEPS));
   readonly bigNo = computed(() => String(this.index() + 1).padStart(2, '0'));
+  private layer = viewChild<ElementRef<HTMLElement>>('layer');
+
+  /** Age this year from the birth year field, or 0 while the year is not valid. */
+  age(): number {
+    return this.yearValid() ? new Date().getFullYear() - Number(this.body.birthYear) : 0;
+  }
+
+  /** "= 20 years" in the right grammatical form (see agePluralForm). */
+  ageKey(n: number): string {
+    return `onboarding.ageYears.${agePluralForm(n, this.lang.current())}`;
+  }
 
   /** Plan summary: an empty list (everything unticked) reads as "None". */
   orNone(codes: string[]): string[] {
@@ -344,12 +383,14 @@ export class OnboardingPage implements OnInit {
   }
 
   next(): void {
-    if (this.step().id === 'body') {
-      if (!this.bodyValid()) {
-        this.bodyError.set(true);
-        return;
-      }
-      this.bodyError.set(false);
+    const id = this.step().id;
+    if (id === 'age') {
+      this.ageError.set(!this.yearValid());
+      if (this.ageError()) return;
+    }
+    if (id === 'body') {
+      this.bodyError.set(!this.bodyValid());
+      if (this.bodyError()) return;
     }
     this.goTo(this.index() + 1);
   }
@@ -362,7 +403,10 @@ export class OnboardingPage implements OnInit {
 
   /** Skip: keep the defaults for everything not answered yet and go straight to "Your plan". */
   skip(): void {
-    if (!this.bodyValid()) this.body = { ...DEFAULT_BODY };
+    // only the part that is wrong goes back to the default
+    if (!this.yearValid()) this.body = { ...this.body, birthYear: DEFAULT_BODY.birthYear };
+    if (!this.bodyValid()) this.body = { ...DEFAULT_BODY, birthYear: this.body.birthYear };
+    this.ageError.set(false);
     this.bodyError.set(false);
     this.goTo(PLAN_INDEX);
   }
@@ -410,14 +454,18 @@ export class OnboardingPage implements OnInit {
     this.saveError.set(false);
     if (i === PLAN_INDEX) this.plan.set(this.calculate());
     this.index.set(Math.max(0, Math.min(PLAN_INDEX, i)));
+    this.layer()?.nativeElement.scrollTo(0, 0); // every step starts at the top (phones scroll)
   }
 
-  /** Sensible ranges, so the formula never gets nonsense (e.g. an empty field = 0). */
+  // Sensible ranges, so the formula never gets nonsense (e.g. an empty field = 0)
+  private yearValid(): boolean {
+    return inRange(this.body.birthYear, 1920, this.maxYear);
+  }
+
+  /** Height and weights (the "Your body" step). */
   private bodyValid(): boolean {
     const b = this.body;
-    const inRange = (v: number, min: number, max: number) => Number.isFinite(Number(v)) && v >= min && v <= max;
-    return inRange(b.birthYear, 1920, this.maxYear) && inRange(b.height, 100, 230)
-      && inRange(b.weight, 30, 300) && inRange(b.target, 30, 300);
+    return inRange(b.height, 100, 230) && inRange(b.weight, 30, 300) && inRange(b.target, 30, 300);
   }
 
   private calculate(): Plan {
@@ -451,4 +499,26 @@ export class OnboardingPage implements OnInit {
       other_restrictions: '',
     };
   }
+}
+
+/** true if v is a number between min and max (an empty input gives null -> false). */
+function inRange(v: number | null, min: number, max: number): boolean {
+  return v !== null && Number.isFinite(Number(v)) && v >= min && v <= max;
+}
+
+/**
+ * Which "years" word to use (key onboarding.ageYears.one | few | many). Written by hand instead of
+ * Intl.PluralRules, so it never depends on the browser's locale data:
+ * RU 21 год / 22 года / 20 лет; EN 1 year / 20 years; KZ always "жас".
+ */
+export function agePluralForm(n: number, lang: Lang): 'one' | 'few' | 'many' {
+  if (lang === 'ru') {
+    const d = n % 10;
+    const dd = n % 100;
+    if (d === 1 && dd !== 11) return 'one';
+    if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return 'few';
+    return 'many';
+  }
+  if (lang === 'en') return n === 1 ? 'one' : 'many';
+  return 'many'; // kk: no plural forms
 }

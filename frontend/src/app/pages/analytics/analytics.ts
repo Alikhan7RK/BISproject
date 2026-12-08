@@ -12,7 +12,7 @@ import { ThemeService } from '../../core/theme.service';
 import { dayString, initial, localDay, periodStart, tintClass } from '../../core/ui';
 import { CHART_FONT, WEEKDAY_KEYS, css, goalLinePlugin, parseDay, withAlpha } from '../../shared/chart';
 import { formatDate } from '../../shared/date.pipe';
-import { NUMBER_LOCALES, NumPipe } from '../../shared/num.pipe';
+import { NUMBER_LOCALES, NumPipe, formatNumber } from '../../shared/num.pipe';
 
 type Period = 'w1' | 'm1' | 'm3';
 const PERIOD_DAYS: Record<Period, number> = { w1: 7, m1: 30, m3: 90 };
@@ -355,11 +355,11 @@ export class AnalyticsPage implements OnInit, OnDestroy {
             x: { grid: { display: false }, border: { display: false }, ticks: { color: muted, font: CHART_FONT, maxRotation: 0, autoSkipPadding: 12 } },
             y: {
               beginAtZero: true, suggestedMax: goal * 1.1,
-              grid: { color: grid }, border: { display: false }, ticks: { color: muted, font: CHART_FONT },
+              grid: { color: grid }, border: { display: false }, ticks: { color: muted, font: CHART_FONT, callback: (v) => formatNumber(v, this.lang.current()) },
             },
             y1: {
               position: 'right', beginAtZero: true,
-              grid: { display: false }, border: { display: false }, ticks: { color: muted, font: CHART_FONT },
+              grid: { display: false }, border: { display: false }, ticks: { color: muted, font: CHART_FONT, callback: (v) => formatNumber(v, this.lang.current()) },
             },
           },
         },
