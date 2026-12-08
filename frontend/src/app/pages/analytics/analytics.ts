@@ -7,11 +7,12 @@ import { forkJoin } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { LanguageService } from '../../core/language.service';
-import { Dish, Meal } from '../../core/models';
+import { Dish, Meal, NutritionGoal } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
 import { dayString, initial, localDay, periodStart, tintClass } from '../../core/ui';
 import { CHART_FONT, WEEKDAY_KEYS, css, goalLinePlugin, parseDay, withAlpha } from '../../shared/chart';
 import { formatDate } from '../../shared/date.pipe';
+import { MacroCard } from '../../shared/macro-card';
 import { NUMBER_LOCALES, NumPipe, formatNumber } from '../../shared/num.pipe';
 
 type Period = 'w1' | 'm1' | 'm3';
@@ -40,7 +41,7 @@ interface DayTotals {
  */
 @Component({
   selector: 'app-analytics',
-  imports: [RouterLink, TranslatePipe, NumPipe],
+  imports: [RouterLink, TranslatePipe, NumPipe, MacroCard],
   template: `
     <div class="page-head">
       <h1>{{ 'analytics.title' | translate }}</h1>
@@ -106,17 +107,9 @@ interface DayTotals {
           </div>
         </section>
 
-        <!-- Macros: share of calories from protein / carbs / fat -->
+        <!-- Macros: share of kcal + average grams per logged day vs the daily goals (pencil = edit goals) -->
         <section class="card rise">
-          <h2>{{ 'analytics.macros' | translate }}</h2>
-          <div class="row nowrap macro-wrap">
-            <div class="donut-box"><canvas #donutChart></canvas></div>
-            <ul class="legend-list">
-              @for (m of macroRows(); track m.key) {
-                <li><i [style.background]="m.color"></i><span class="grow">{{ m.key | translate }}</span><strong>{{ m.pct | num }}%</strong></li>
-              }
-            </ul>
-          </div>
+          <app-macro-card perDay [totals]="macroAvg()" [goal]="goalObj()" (saved)="onGoalSaved($event)" />
         </section>
 
         <!-- Green AI insights card -> the coach on the dashboard -->
@@ -148,9 +141,6 @@ interface DayTotals {
     .big-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     .trophy { justify-content: center; gap: 8px; color: var(--muted); font-weight: 600; }
     .trophy svg { color: var(--saffron); flex: none; }
-    .nowrap { flex-wrap: nowrap; }
-    .macro-wrap { gap: 16px; }
-    .donut-box { position: relative; width: 120px; height: 120px; flex: none; }
   `,
 })
 export class AnalyticsPage implements OnInit, OnDestroy {
@@ -166,13 +156,12 @@ export class AnalyticsPage implements OnInit, OnDestroy {
   readonly periods: Period[] = ['w1', 'm1', 'm3'];
   readonly period = signal<Period>('w1');
   readonly meals = signal<Meal[]>([]);
-  readonly goal = signal(0); // daily calorie goal
+  readonly goalObj = signal<NutritionGoal | null>(null);
+  readonly goal = computed(() => this.goalObj()?.daily_calories ?? 0); // daily calorie goal
   readonly loaded = signal(false);
 
   private lineCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('lineChart');
-  private donutCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('donutChart');
   private lineChart: Chart<'line', (number | null)[]> | null = null;
-  private donutChart: Chart | null = null;
   private request = 0; // ignore late answers after the user switched the period again
 
   /** Every day of the period (oldest first) with the totals of that day's meals. */
@@ -209,20 +198,15 @@ export class AnalyticsPage implements OnInit, OnDestroy {
   readonly progress = computed(() => (this.loggedDays() ? (this.daysOnGoal() / this.loggedDays()) * 100 : 0));
   readonly progressDash = computed(() => `${((this.progress() / 100) * PROGRESS_C).toFixed(1)} ${PROGRESS_C.toFixed(1)}`);
 
-  /** Share of calories from macros over the whole period (1 g protein/carbs = 4 kcal, fat = 9). */
-  readonly macroRows = computed(() => {
-    const t = this.logged().reduce(
-      (acc, d) => ({ protein: acc.protein + d.protein, carbs: acc.carbs + d.carbs, fat: acc.fat + d.fat }),
-      { protein: 0, carbs: 0, fat: 0 },
+  /** Average kcal and grams per logged day of the period (compared with the DAILY goals in the macros card). */
+  readonly macroAvg = computed(() => {
+    const l = this.logged();
+    const sum = l.reduce(
+      (acc, d) => ({ calories: acc.calories + d.calories, protein: acc.protein + d.protein, fat: acc.fat + d.fat, carbs: acc.carbs + d.carbs }),
+      { calories: 0, protein: 0, fat: 0, carbs: 0 },
     );
-    const kcal = { protein: t.protein * 4, carbs: t.carbs * 4, fat: t.fat * 9 };
-    const total = kcal.protein + kcal.carbs + kcal.fat;
-    const pct = (v: number) => (total ? (v * 100) / total : 0);
-    return [
-      { key: 'nutrients.protein', color: 'var(--saffron)', pct: pct(kcal.protein) },
-      { key: 'nutrients.carbs', color: 'var(--mint)', pct: pct(kcal.carbs) },
-      { key: 'nutrients.fat', color: 'var(--rose)', pct: pct(kcal.fat) },
-    ];
+    const n = l.length || 1;
+    return { calories: sum.calories / n, protein: sum.protein / n, fat: sum.fat / n, carbs: sum.carbs / n };
   });
 
   /** The most logged dishes in the period (ties: the one eaten most recently first). */
@@ -251,7 +235,6 @@ export class AnalyticsPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.lineChart?.destroy();
-    this.donutChart?.destroy();
   }
 
   setPeriod(p: Period): void {
@@ -267,7 +250,7 @@ export class AnalyticsPage implements OnInit, OnDestroy {
       next: ([meals, goal]) => {
         if (id !== this.request) return; // the user switched the period meanwhile
         this.meals.set(meals);
-        this.goal.set(goal.daily_calories);
+        this.goalObj.set(goal);
         this.loaded.set(true);
         this.draw();
       },
@@ -275,11 +258,17 @@ export class AnalyticsPage implements OnInit, OnDestroy {
     });
   }
 
-  /** (Re)creates both charts with the current data, language and theme colours. */
+  /** The macros card saved new goals: the dashed goal line moves too. */
+  onGoalSaved(goal: NutritionGoal): void {
+    this.goalObj.set(goal);
+    this.draw();
+  }
+
+  /** (Re)creates the trend chart with the current data, language and theme colours. */
   private draw(): void {
     if (!this.loaded()) return;
     const days = this.days();
-    const keys = ['dashboard.dailyGoal', 'analytics.caloriesKcal', 'analytics.proteinG', 'nutrients.protein', 'nutrients.carbs', 'nutrients.fat', ...WEEKDAY_KEYS];
+    const keys = ['dashboard.dailyGoal', 'analytics.caloriesKcal', 'analytics.proteinG', ...WEEKDAY_KEYS];
     // get() waits until the language file is loaded, so we never show raw keys
     this.translate.get(keys).subscribe((t) => {
       const accent = css('--accent');
@@ -366,32 +355,6 @@ export class AnalyticsPage implements OnInit, OnDestroy {
         plugins: [goalLinePlugin<'line'>(goal, GOAL_DATASET, muted)],
       });
 
-      const rows = this.macroRows();
-      const hasMacros = rows.some((r) => r.pct > 0);
-      this.donutChart?.destroy();
-      this.donutChart = new Chart(this.donutCanvas().nativeElement, {
-        type: 'doughnut',
-        data: {
-          labels: [t['nutrients.protein'], t['nutrients.carbs'], t['nutrients.fat']],
-          datasets: [{
-            // no meals yet: one grey ring instead of an empty canvas
-            data: hasMacros ? rows.map((r) => Math.round(r.pct)) : [1],
-            backgroundColor: hasMacros ? [css('--saffron'), css('--mint'), css('--rose')] : [grid],
-            borderColor: card, // gaps between the slices in the card colour
-            borderWidth: 3,
-            borderRadius: 6,
-          }],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '70%',
-          plugins: {
-            legend: { display: false }, // our own legend next to the donut
-            tooltip: { enabled: hasMacros, callbacks: { label: (item) => ` ${item.label}: ${item.parsed}%` } },
-          },
-        },
-      });
     });
   }
 }

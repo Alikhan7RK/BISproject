@@ -182,6 +182,44 @@ class ApiSmokeTests(TestCase):
             res = client.post("/api/ml/recognize/", {"photo": photo}, format="multipart")
         self.assertEqual(res.status_code, 503)
 
+    def test_goal_get_and_patch(self):
+        client = self.login("demo", "demo12345")
+        self.assertEqual(client.get("/api/goal/").data["daily_calories"], 1900)  # from seed_demo
+        res = client.patch(
+            "/api/goal/",
+            {"daily_calories": 2100, "daily_protein": 130, "daily_fat": 70, "daily_carbs": 240},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200, res.content)
+        goal = client.get("/api/goal/").data
+        self.assertEqual(
+            (goal["daily_calories"], goal["daily_protein"], goal["daily_fat"], goal["daily_carbs"]),
+            (2100, 130, 70, 240),
+        )
+        # the summary (dashboard macros card) sees the new goal right away
+        self.assertEqual(client.get("/api/meals/summary/").data["goal"]["daily_protein"], 130)
+
+    def test_goal_patch_rejects_unrealistic_values(self):
+        client = self.login("demo", "demo12345")
+        bad = [
+            {"daily_calories": 0},
+            {"daily_calories": 100000},
+            {"daily_protein": -5},
+            {"daily_protein": 0},
+            {"daily_fat": 5000},
+            {"daily_carbs": 1001},
+            {"daily_carbs": "abc"},
+        ]
+        for data in bad:
+            res = client.patch("/api/goal/", data, format="json")
+            self.assertEqual(res.status_code, 400, data)
+            self.assertIn(next(iter(data)), res.data)  # the error names the field
+        self.assertEqual(client.get("/api/goal/").data["daily_calories"], 1900)  # nothing was saved
+
+    def test_goal_is_per_user(self):
+        self.login("demo", "demo12345").patch("/api/goal/", {"daily_protein": 140}, format="json")
+        self.assertNotEqual(self.login("nutri", "nutri12345").get("/api/goal/").data["daily_protein"], 140)
+
     def test_seed_renames_dish_and_updates_search(self):
         # seed_demo renamed "Pancakes" -> "Pancakes (thick)" / "Панкейки"; search must follow the new names
         client = self.login("demo", "demo12345")

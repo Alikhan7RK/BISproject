@@ -5,13 +5,14 @@ import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 
 import { ApiService } from '../../core/api.service';
+import { GOAL_LIMITS, GoalField, goalFieldsFromError, goalLimitParams, invalidGoalFields } from '../../core/goal-limits';
 import { AuthService } from '../../core/auth.service';
 import { LanguageService } from '../../core/language.service';
 import { HealthProfile, Lang, NutritionGoal, ProfileForm, PublicUser } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
 import { MESSAGES_ICON, initial } from '../../core/ui';
 import { UnreadService } from '../../core/unread.service';
-import { NumPipe } from '../../shared/num.pipe';
+import { NumPipe, formatNumber } from '../../shared/num.pipe';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB, same limit as the backend
 
@@ -119,15 +120,34 @@ type Panel = 'info' | 'goal' | 'nutritionist' | null;
                   <option value="gain">{{ 'goal.gain' | translate }}</option>
                 </select>
               </label>
-              <label>{{ 'common.kcal' | translate }} / {{ 'profile.day' | translate }}<input type="number" [(ngModel)]="g.daily_calories" /></label>
-              <label>{{ 'nutrients.protein' | translate }}, {{ 'common.g' | translate }}<input type="number" [(ngModel)]="g.daily_protein" /></label>
-              <label>{{ 'nutrients.fat' | translate }}, {{ 'common.g' | translate }}<input type="number" [(ngModel)]="g.daily_fat" /></label>
-              <label>{{ 'nutrients.carbs' | translate }}, {{ 'common.g' | translate }}<input type="number" [(ngModel)]="g.daily_carbs" /></label>
+              <label>{{ 'common.kcal' | translate }} / {{ 'profile.day' | translate }}
+                <input type="number" inputmode="numeric" step="1" [min]="limits.daily_calories[0]" [max]="limits.daily_calories[1]"
+                       [class.invalid]="goalErrors().includes('daily_calories')" [attr.aria-invalid]="goalErrors().includes('daily_calories')"
+                       [(ngModel)]="g.daily_calories" (ngModelChange)="clearGoalError('daily_calories')" />
+              </label>
+              <label>{{ 'nutrients.protein' | translate }}, {{ 'common.g' | translate }}
+                <input type="number" inputmode="numeric" step="1" [min]="limits.daily_protein[0]" [max]="limits.daily_protein[1]"
+                       [class.invalid]="goalErrors().includes('daily_protein')" [attr.aria-invalid]="goalErrors().includes('daily_protein')"
+                       [(ngModel)]="g.daily_protein" (ngModelChange)="clearGoalError('daily_protein')" />
+              </label>
+              <label>{{ 'nutrients.fat' | translate }}, {{ 'common.g' | translate }}
+                <input type="number" inputmode="numeric" step="1" [min]="limits.daily_fat[0]" [max]="limits.daily_fat[1]"
+                       [class.invalid]="goalErrors().includes('daily_fat')" [attr.aria-invalid]="goalErrors().includes('daily_fat')"
+                       [(ngModel)]="g.daily_fat" (ngModelChange)="clearGoalError('daily_fat')" />
+              </label>
+              <label>{{ 'nutrients.carbs' | translate }}, {{ 'common.g' | translate }}
+                <input type="number" inputmode="numeric" step="1" [min]="limits.daily_carbs[0]" [max]="limits.daily_carbs[1]"
+                       [class.invalid]="goalErrors().includes('daily_carbs')" [attr.aria-invalid]="goalErrors().includes('daily_carbs')"
+                       [(ngModel)]="g.daily_carbs" (ngModelChange)="clearGoalError('daily_carbs')" />
+              </label>
             </div>
             <div class="row">
-              <button class="btn" type="button" (click)="save(g)">{{ 'common.save' | translate }}</button>
+              <button class="btn" type="button" [disabled]="goalBusy()" (click)="save(g)">{{ 'common.save' | translate }}</button>
               @if (saved()) { <span class="success">✓ {{ 'common.saved' | translate }}</span> }
             </div>
+            <!-- Out-of-range numbers (checked here and by the backend) or a failed request: the form stays open -->
+            @if (goalError() === 'invalid') { <p class="error" role="alert">{{ 'macros.invalid' | translate: limitParams() }}</p> }
+            @if (goalError() === 'failed') { <p class="error" role="alert">{{ 'macros.saveError' | translate }}</p> }
           </div>
         }
 
@@ -246,6 +266,7 @@ type Panel = 'info' | 'goal' | 'nutritionist' | null;
     .chev.on { transform: rotate(90deg); }
     .panel { padding: 14px 4px 18px; border-bottom: 1px solid var(--soft); }
     .form-grid { gap: 0 16px; }
+    input.invalid { border-color: var(--danger); }
     .photo-btn { margin: 0; color: var(--text); }
     .picker { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
     .picker .tile + .tile { margin-top: 0; }
@@ -284,6 +305,17 @@ export class ProfilePage implements OnInit {
   health = signal<HealthProfile | null>(null); // null until the health profile exists (sprint)
   saved = signal(false);
   open = signal<Panel>(null);
+
+  // Goal form checks: the same limits as the backend (core/goal-limits.ts)
+  protected readonly limits = GOAL_LIMITS;
+  goalErrors = signal<GoalField[]>([]); // fields with a red border
+  goalError = signal<'invalid' | 'failed' | null>(null); // message under the form
+  goalBusy = signal(false);
+  /** "calories 500–8,000 kcal, protein 1–500 g, ..." in the number format of the current language. */
+  readonly limitParams = computed(() => {
+    const lang = this.lang.current();
+    return goalLimitParams((n) => formatNumber(n, lang));
+  });
 
   /** First + last name if filled in, otherwise the username. */
   readonly displayName = computed(() => {
@@ -342,6 +374,8 @@ export class ProfilePage implements OnInit {
     this.open.set(this.open() === panel ? null : panel);
     this.saved.set(false);
     this.profileSaved.set(false);
+    this.goalErrors.set([]);
+    this.goalError.set(null);
     if (this.open() === 'nutritionist') this.searchNutritionists();
   }
 
@@ -405,10 +439,35 @@ export class ProfilePage implements OnInit {
     return `${u.first_name} ${u.last_name}`.trim() || u.username;
   }
 
+  /** The user typed in a field: its red border goes away (the message stays until the next Save). */
+  clearGoalError(field: GoalField): void {
+    this.saved.set(false);
+    this.goalErrors.update((list) => list.filter((f) => f !== field));
+  }
+
   save(g: NutritionGoal): void {
-    this.api.updateGoal(g).subscribe((res) => {
-      this.goal.set(res); // new object -> the header tiles update too
-      this.saved.set(true);
+    this.saved.set(false);
+    // Check here first: no request for numbers the backend would refuse anyway
+    const invalid = invalidGoalFields(g);
+    this.goalErrors.set(invalid);
+    this.goalError.set(invalid.length ? 'invalid' : null);
+    if (invalid.length || this.goalBusy()) return;
+
+    this.goalBusy.set(true);
+    this.api.updateGoal(g).subscribe({
+      next: (res) => {
+        this.goal.set(res); // new object -> the header tiles update too
+        this.saved.set(true);
+        this.goalBusy.set(false);
+      },
+      error: (err) => {
+        // 400 from the serializer names the bad fields: mark them. Anything else: "could not save".
+        // We show our own translated text, not the backend's English sentence, so EN/RU/KZ stay consistent.
+        const fields = goalFieldsFromError(err);
+        this.goalErrors.set(fields);
+        this.goalError.set(fields.length ? 'invalid' : 'failed');
+        this.goalBusy.set(false);
+      },
     });
   }
 }
