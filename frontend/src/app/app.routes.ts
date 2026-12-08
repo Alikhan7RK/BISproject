@@ -19,6 +19,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/dashboard/dashboard').then((m) => m.DashboardPage),
       },
       {
+        path: 'onboarding',
+        canActivate: [userOnlyGuard],
+        loadComponent: () => import('./pages/onboarding/onboarding').then((m) => m.OnboardingPage),
+      },
+      {
         path: 'add-meal',
         canActivate: [userOnlyGuard],
         loadComponent: () => import('./pages/add-meal/add-meal').then((m) => m.AddMealPage),

@@ -111,7 +111,12 @@
     "analyzing": "Analyzing your meal…",
     "p": "P",
     "c": "C",
-    "f": "F"
+    "f": "F",
+    "geminiConfirmed": "Confirmed by Gemini",
+    "geminiLabel": "Gemini",
+    "askingGemini": "Asking Gemini for a second opinion…",
+    "notSure": "Not sure: our model and Gemini see different dishes. Choose the right one.",
+    "geminiEstimate": "Gemini's estimate"
   },
   "common": {
     "save": "Save",
@@ -172,7 +177,8 @@
     "age": "Age",
     "kg": "kg",
     "cm": "cm",
-    "years": "y"
+    "years": "y",
+    "redoOnboarding": "Redo onboarding"
   },
   "goal": {
     "lose": "Lose weight",
@@ -275,6 +281,141 @@
       "4": "Thursday",
       "5": "Friday",
       "6": "Saturday"
+    }
+  },
+  "onboarding": {
+    "stepOf": "Step {{n}} of {{total}}",
+    "skip": "Skip",
+    "next": "Next",
+    "start": "Start tracking",
+    "darkTheme": "Dark theme",
+    "lightTheme": "Light theme",
+    "saveError": "Could not save your plan. Please try again.",
+    "steps": {
+      "goal": {
+        "kind": "Goal",
+        "title": "What is your main goal?",
+        "why": "Your goal sets the calories",
+        "whyText": "Losing takes away about 500 kcal a day, gaining adds about 300."
+      },
+      "focus": {
+        "kind": "Focus",
+        "title": "What should your plan focus on?",
+        "hint": "Choose all that apply.",
+        "why": "Tips that fit you",
+        "whyText": "The AI coach uses this to choose what to talk about."
+      },
+      "sex": {
+        "kind": "About you",
+        "title": "What is your sex?",
+        "hint": "Biological sex changes metabolism, so the formula needs it.",
+        "why": "Needed for the formula",
+        "whyText": "Mifflin-St Jeor: +5 kcal for men, −161 kcal for women."
+      },
+      "body": {
+        "kind": "About you",
+        "title": "Your body",
+        "why": "Basal metabolism",
+        "whyText": "Weight, height and age give your BMR: the energy you burn at rest."
+      },
+      "activity": {
+        "kind": "Activity",
+        "title": "How active is your usual day?",
+        "hint": "Not counting workouts.",
+        "why": "Activity factor",
+        "whyText": "BMR is multiplied by 1.2 to 1.725 depending on your day."
+      },
+      "restrictions": {
+        "kind": "Food",
+        "title": "Any food restrictions?",
+        "hint": "We warn you when a recognized dish contains them.",
+        "why": "Safety first",
+        "whyText": "Samsa, baursak and manty contain gluten. NutriScan will tell you before you log them."
+      },
+      "conditions": {
+        "kind": "Health",
+        "title": "Any health conditions?",
+        "hint": "Optional. Shared only with your nutritionist.",
+        "why": "Advice that fits",
+        "whyText": "With diabetes, for example, the dashboard highlights carbs and the coach avoids desserts."
+      },
+      "plan": {
+        "kind": "Your plan",
+        "title": "Your plan is ready",
+        "why": "Built from your answers",
+        "whyText": "You can change every number later in your profile."
+      }
+    },
+    "opts": {
+      "goal": {
+        "lose": "Lose weight",
+        "keep": "Maintain weight",
+        "gain": "Gain weight"
+      },
+      "focus": {
+        "nutrition": "Nutrition",
+        "activity": "Physical activity",
+        "habits": "Healthy habits",
+        "other": "Other"
+      },
+      "sex": {
+        "male": "Male",
+        "female": "Female"
+      },
+      "activity": {
+        "low": "Low",
+        "moderate": "Moderate",
+        "high": "High"
+      },
+      "restrictions": {
+        "gluten": "Gluten",
+        "dairy": "Lactose / dairy",
+        "nuts": "Nuts",
+        "eggs": "Eggs",
+        "seafood": "Seafood",
+        "vegetarian": "Vegetarian",
+        "halal": "Halal only",
+        "none": "None"
+      },
+      "conditions": {
+        "diabetes": "Diabetes",
+        "hypertension": "Hypertension",
+        "cholesterol": "High cholesterol",
+        "digestive": "Digestive problems",
+        "heart": "Heart disease",
+        "thyroid": "Thyroid",
+        "none": "None",
+        "private": "Prefer not to say"
+      }
+    },
+    "subs": {
+      "goal": {
+        "lose": "About 0.5 kg a week",
+        "keep": "Stay where you are",
+        "gain": "Build mass slowly"
+      },
+      "activity": {
+        "low": "Under 5,000 steps a day",
+        "moderate": "5,000 to 15,000 steps a day",
+        "high": "Over 15,000 steps a day"
+      }
+    },
+    "body": {
+      "birthYear": "Birth year",
+      "height": "Height",
+      "weight": "Current weight",
+      "target": "Target weight",
+      "invalid": "Please check the numbers: birth year, height 100–230 cm, weight 30–300 kg."
+    },
+    "plan": {
+      "dailyGoal": "Your daily goal",
+      "bmr": "BMR",
+      "activity": "activity",
+      "water": "water",
+      "liters": "L",
+      "restrictions": "Restrictions",
+      "health": "Health",
+      "disclaimer": "NutriScan does not give medical advice. Only you and your nutritionist can see your health data."
     }
   }
 }

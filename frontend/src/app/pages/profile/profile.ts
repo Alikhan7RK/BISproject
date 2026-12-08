@@ -131,6 +131,15 @@ type Panel = 'info' | 'goal' | 'nutritionist' | null;
           </div>
         }
 
+        <!-- Answer the onboarding questions again -> a new calculated plan (regular users only) -->
+        @if (!auth.isNutritionist()) {
+          <a class="list-row" routerLink="/onboarding">
+            <span class="list-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4" /></svg></span>
+            <span class="grow">{{ 'profile.redoOnboarding' | translate }}</span>
+            <ng-container *ngTemplateOutlet="chevron; context: { on: false }" />
+          </a>
+        }
+
         <!-- Choosing a nutritionist: regular users only -->
         @if (!auth.isNutritionist()) {
           <button type="button" class="list-row" [attr.aria-expanded]="open() === 'nutritionist'" (click)="toggle('nutritionist')">

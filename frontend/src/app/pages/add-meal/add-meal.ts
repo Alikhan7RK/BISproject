@@ -3,11 +3,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
+import { Subject, Subscription, catchError, debounceTime, of, switchMap } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { LanguageService } from '../../core/language.service';
-import { Dish, MealType, Prediction } from '../../core/models';
+import { AiRecognition, Dish, MealType, Prediction } from '../../core/models';
 import { initial, tintClass } from '../../core/ui';
 import { NumPipe } from '../../shared/num.pipe';
 
@@ -81,6 +81,7 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
                 <strong class="best-name">{{ lang.localName(b.dish) }}</strong>
                 <span class="chip accent">{{ b.confidence * 100 | num }}%</span>
               </span>
+              @if (geminiAgrees()) { <span class="chip accent gem-ok">✓ {{ 'addMeal.geminiConfirmed' | translate }}</span> }
               <span class="muted small">{{ +b.dish.calories * b.dish.default_portion_grams / 100 | num }} {{ 'common.kcal' | translate }} · {{ b.dish.default_portion_grams | num }} {{ 'common.g' | translate }}</span>
               <span class="pcf small">
                 <span><i style="background: var(--saffron)"></i>{{ 'addMeal.p' | translate }} {{ +b.dish.protein * b.dish.default_portion_grams / 100 | num }}</span>
@@ -116,6 +117,10 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
             </button>
           </div>
         }
+        <!-- Our model has answered, Gemini (second opinion) is still thinking -->
+        @if (geminiState() === 'asking' && !loading()) {
+          <p class="gem-asking muted small" role="status"><span class="pulse" aria-hidden="true"></span>{{ 'addMeal.askingGemini' | translate }}</p>
+        }
         @if (cameraError()) {
           <div class="warn-box" role="alert">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></svg>
@@ -143,14 +148,22 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
           </div>
         }
 
-        <!-- 2. AI suggestions (top 3) -->
-        @if (predictions().length) {
+        <!-- Our model and Gemini named different dishes: the user decides -->
+        @if (geminiDisagrees()) {
+          <div class="warn-box rise" role="status">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></svg>
+            <span>{{ 'addMeal.notSure' | translate }}</span>
+          </div>
+        }
+
+        <!-- 2. AI suggestions: our top 3 (+ Gemini's answer as a 4th card when it disagrees) -->
+        @if (predictions().length || geminiDisagrees()) {
           <div class="card rise">
             <div class="card-head">
               <h2>{{ 'addMeal.suggestions' | translate }}</h2>
               <span class="muted small">{{ 'addMeal.choose' | translate }}</span>
             </div>
-            @for (p of predictions(); track p.label) {
+            @for (p of predictions(); track p.label; let first = $first) {
               <button type="button" class="pred" [class.on]="!!p.dish && selected()?.id === p.dish.id"
                       [disabled]="!p.dish" [attr.aria-pressed]="!!p.dish && selected()?.id === p.dish.id"
                       (click)="select(p.dish, p.confidence)">
@@ -159,8 +172,40 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
                   <strong>{{ p.confidence * 100 | num }}%</strong>
                 </span>
                 <span class="pred-bar"><span [style.width.%]="p.confidence * 100"></span></span>
-                @if (p.dish) { <span class="muted small">{{ p.dish.calories | num }} {{ 'common.kcalPer100' | translate }}</span> }
-                @else { <span class="muted small">{{ 'addMeal.notInCatalog' | translate }}</span> }
+                <span class="row between">
+                  @if (p.dish) { <span class="muted small">{{ p.dish.calories | num }} {{ 'common.kcalPer100' | translate }}</span> }
+                  @else { <span class="muted small">{{ 'addMeal.notInCatalog' | translate }}</span> }
+                  @if (first && geminiAgrees()) { <span class="chip accent">✓ {{ 'addMeal.geminiConfirmed' | translate }}</span> }
+                </span>
+              </button>
+            }
+            <!-- Gemini's dish: from our catalog (matched_dish) or only Gemini's own estimate per 100 g -->
+            @if (geminiDisagrees() && gemini(); as g) {
+              <button type="button" class="pred gem" [class.on]="!!g.matched_dish && selected()?.id === g.matched_dish.id"
+                      [attr.aria-pressed]="!!g.matched_dish && selected()?.id === g.matched_dish.id" (click)="pickGemini(g)">
+                <span class="row gem-row">
+                  @if (g.matched_dish; as d) {
+                    @if (d.image) { <img class="dish-initial" [src]="d.image" alt="" /> }
+                    @else { <span class="dish-initial" [class]="tint(d.id)">{{ initial(lang.localName(d)) }}</span> }
+                  } @else {
+                    <span class="dish-initial gem-icon" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" /></svg>
+                    </span>
+                  }
+                  <span class="grow gem-text">
+                    <strong>{{ 'addMeal.geminiLabel' | translate }}: {{ g.matched_dish ? lang.localName(g.matched_dish) : g.name }}</strong>
+                    @if (g.matched_dish; as d) {
+                      <span class="muted small">{{ d.calories | num }} {{ 'common.kcalPer100' | translate }}</span>
+                    } @else {
+                      <span class="muted small">≈ {{ g.calories_100g | num }} {{ 'common.kcalPer100' | translate }} · {{ 'addMeal.geminiEstimate' | translate }}</span>
+                      <span class="pcf small">
+                        <span><i style="background: var(--saffron)"></i>{{ 'addMeal.p' | translate }} {{ g.protein_100g | num }}</span>
+                        <span><i style="background: var(--mint)"></i>{{ 'addMeal.c' | translate }} {{ g.carbs_100g | num }}</span>
+                        <span><i style="background: var(--rose)"></i>{{ 'addMeal.f' | translate }} {{ g.fat_100g | num }} {{ 'common.g' | translate }}</span>
+                      </span>
+                    }
+                  </span>
+                </span>
               </button>
             }
           </div>
@@ -282,6 +327,11 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
     .nutri { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
     .nutri > div { background: var(--soft); border-radius: 12px; padding: 10px 6px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
     .nutri .num { font-size: 18px; }
+    .gem-ok { align-self: flex-start; }
+    .gem-asking { display: flex; align-items: center; gap: 8px; margin: 0 2px; }
+    .gem-row { flex-wrap: nowrap; align-items: center; gap: 12px; }
+    .gem-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+    .gem-icon { background: var(--accent-soft); color: var(--accent); }
   `,
 })
 export class AddMealPage implements OnInit, OnDestroy {
@@ -318,6 +368,21 @@ export class AddMealPage implements OnInit, OnDestroy {
     const p = this.predictions()[0];
     return p?.dish && p.confidence >= MIN_CONFIDENCE ? { dish: p.dish, confidence: p.confidence } : null;
   });
+
+  // Gemini second opinion (asked in parallel with our model; it never blocks anything)
+  gemini = signal<AiRecognition | null>(null);
+  geminiState = signal<'idle' | 'asking' | 'done' | 'failed'>('idle');
+  private geminiSub?: Subscription;
+
+  /** Gemini named the same dish as our top-1 -> "Confirmed by Gemini" badge. */
+  readonly geminiAgrees = computed(() => {
+    const g = this.gemini();
+    const top = this.predictions()[0]?.dish;
+    return !!g && !!top && sameDish(g, top);
+  });
+
+  /** Gemini answered something else (or our model has no answer) -> 4th card + "Not sure". */
+  readonly geminiDisagrees = computed(() => !!this.gemini() && !this.geminiAgrees());
 
   constructor() {
     this.searches
@@ -366,7 +431,15 @@ export class AddMealPage implements OnInit, OnDestroy {
     this.error.set('');
     this.lowConfidence.set(false);
     this.manualOpen.set(false);
+    this.resetGemini();
     this.previewUrl.set(file ? URL.createObjectURL(file) : null);
+  }
+
+  /** Cancels a Gemini request that is still running, so a late answer never lands on a new photo. */
+  private resetGemini(): void {
+    this.geminiSub?.unsubscribe();
+    this.gemini.set(null);
+    this.geminiState.set('idle');
   }
 
   recognize(): void {
@@ -375,6 +448,18 @@ export class AddMealPage implements OnInit, OnDestroy {
     this.error.set('');
     this.lowConfidence.set(false);
     this.selected.set(null);
+
+    // Gemini, in parallel. Any error (503 no key, 404 old backend, 30 s timeout) = no second opinion
+    this.resetGemini();
+    this.geminiState.set('asking');
+    this.geminiSub = this.api.aiRecognize(this.file).subscribe({
+      next: (res) => {
+        this.gemini.set(res?.name ? res : null);
+        this.geminiState.set(res?.name ? 'done' : 'failed');
+      },
+      error: () => this.geminiState.set('failed'),
+    });
+
     this.api.recognize(this.file).subscribe({
       next: (res) => {
         this.predictions.set(res.predictions);
@@ -403,6 +488,19 @@ export class AddMealPage implements OnInit, OnDestroy {
     this.selected.set(dish);
     this.confidence = confidence;
     this.portion = dish.default_portion_grams;
+  }
+
+  /**
+   * Click on Gemini's card: a dish from our catalog is selected like any suggestion (no confidence,
+   * Gemini gives none). A dish we don't have opens the manual search with Gemini's name typed in.
+   */
+  pickGemini(g: AiRecognition): void {
+    if (g.matched_dish) {
+      this.select(g.matched_dish, null);
+      return;
+    }
+    this.query = g.name;
+    this.openManual();
   }
 
   /** Opens the manual search and shows the start of the catalog. */
@@ -495,6 +593,7 @@ export class AddMealPage implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     this.stopCamera();
+    this.geminiSub?.unsubscribe();
   }
 
   save(): void {
@@ -515,4 +614,15 @@ export class AddMealPage implements OnInit, OnDestroy {
         error: () => this.saving.set(false),
       });
   }
+}
+
+/**
+ * Does Gemini's answer mean this dish? By id when the backend found it in our catalog,
+ * otherwise by name (Gemini's name vs. our ml_label / EN / RU / KZ names, ignoring case and _).
+ */
+function sameDish(g: AiRecognition, dish: Dish): boolean {
+  if (g.matched_dish) return g.matched_dish.id === dish.id;
+  const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/_/g, ' ').trim();
+  const name = norm(g.name);
+  return !!name && [dish.ml_label, dish.name_en, dish.name_ru, dish.name_kk].some((n) => norm(n) === name);
 }

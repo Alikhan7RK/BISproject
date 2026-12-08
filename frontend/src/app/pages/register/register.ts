@@ -52,7 +52,7 @@ export class RegisterPage {
       .register(data)
       .pipe(switchMap(() => this.auth.login(this.username, this.password)))
       .subscribe({
-        next: () => this.router.navigate(['/profile']),
+        next: () => this.router.navigate(['/onboarding']), // goal, body, restrictions -> personal plan
         error: (err) => {
           this.error.set(Object.values(err.error ?? {}).flat().join(' ') || 'auth.registerError');
           this.loading.set(false);
