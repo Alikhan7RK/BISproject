@@ -30,8 +30,8 @@
             <a class="nav-link" [routerLink]="item.link" routerLinkActive="active">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="item.icon" /></svg>
               <span class="grow">{{ item.key | translate }}</span>
-              @if (item.badge && unread.count() > 0) {
-                <span class="badge" [attr.aria-label]="'nav.unread' | translate: { n: unread.count() }">{{ unread.count() }}</span>
+              @if (badgeCount(item); as n) {
+                <span class="badge" [attr.aria-label]="'nav.unread' | translate: { n: n }">{{ n }}</span>
               }
             </a>
           }
@@ -80,10 +80,11 @@
         </a>
 
         @if (tabs()) {
-          <a class="icon-btn bell" routerLink="/recommendations"
-             [attr.aria-label]="unread.count() ? ('nav.unread' | translate: { n: unread.count() }) : ('nav.recommendations' | translate)">
+          <!-- Bell: unread recommendations + chat messages; opens the chat first if a message is waiting -->
+          <a class="icon-btn bell" [routerLink]="unread.messages() ? '/messages' : '/recommendations'"
+             [attr.aria-label]="unread.total() ? ('nav.unread' | translate: { n: unread.total() }) : ('nav.recommendations' | translate)">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" /></svg>
-            @if (unread.count() > 0) { <span class="badge bell-badge">{{ unread.count() }}</span> }
+            @if (unread.total() > 0) { <span class="badge bell-badge">{{ unread.total() }}</span> }
           </a>
         }
 
@@ -138,7 +139,7 @@
         <a routerLink="/profile" routerLinkActive="active" class="tab">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></svg>
           <span>{{ 'nav.profile' | translate }}</span>
-          @if (unread.count() > 0) { <span class="tab-dot" [attr.aria-label]="'nav.unread' | translate: { n: unread.count() }"></span> }
+          @if (unread.total() > 0) { <span class="tab-dot" [attr.aria-label]="'nav.unread' | translate: { n: unread.total() }"></span> }
         </a>
       </nav>
     }

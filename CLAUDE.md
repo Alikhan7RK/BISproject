@@ -82,9 +82,12 @@ backend/
     basic_coach.py   rule-based coach answer (source "basic") when every Gemini model fails
     views.py         POST /api/ai/recognize/ (is_food + EN/RU/KZ names + values + matched_dish),
                      POST /api/ai/dishes/ (save a Gemini answer as a Dish in "Other"), POST /api/ai/coach/ (20/day)
+  chat/              Message (user <-> THEIR nutritionist; chat_partners() reuses my_clients(), others get 404)
+                     /api/chat/threads/, /api/chat/<id>/messages/?after=<id>, /api/chat/unread_count/
 frontend/
   src/app/core/      models.ts (API types), api.service.ts (ALL HTTP calls), auth.*, language.service.ts
   src/app/pages/     one folder per page, single-file standalone components
+  src/app/shared/chat-panel.ts   chat bubbles + 5 s polling, used by /messages and /clients/:id#chat
   public/i18n/       en.json, ru.json, kk.json
 docs/                prompts and notes
 ```
@@ -217,4 +220,4 @@ clients page; profile with avatar, nutritionist and saved language; manual dish 
 message; role-based navigation.
 
 After the defense (future work): history filters + pagination, JWT refresh, model v3 with more
-classes, barcode scan (Open Food Facts), meal planner, chat with the nutritionist.
+classes, barcode scan (Open Food Facts), meal planner, real-time chat (WebSockets instead of polling).

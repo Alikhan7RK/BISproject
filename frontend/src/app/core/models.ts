@@ -199,3 +199,21 @@ export interface CoachAnswer {
   answer: string;
   source?: 'gemini' | 'basic'; // basic = rule-based tips when Gemini is not available
 }
+
+/** One chat message (GET/POST /api/chat/:otherId/messages/) */
+export interface ChatMessage {
+  id: number;
+  sender: number;
+  recipient: number;
+  text: string;
+  created_at: string;
+  read_at: string | null;
+  is_mine: boolean; // I sent it: drawn on the right
+}
+
+/** One conversation in GET /api/chat/threads/: the other person, newest message, my unread count */
+export interface ChatThread {
+  user: PublicUser;
+  last_message: ChatMessage | null;
+  unread: number;
+}

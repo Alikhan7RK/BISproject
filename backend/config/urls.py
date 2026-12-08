@@ -8,6 +8,7 @@ urlpatterns = [
     path("api/auth/", include("accounts.urls")),
     path("api/ml/", include("ml.urls")),
     path("api/ai/", include("ai.urls")),
+    path("api/chat/", include("chat.urls")),
     path("api/", include("nutrition.urls")),
 ]
 

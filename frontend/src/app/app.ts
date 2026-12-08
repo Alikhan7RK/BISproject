@@ -4,13 +4,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { filter } from 'rxjs';
+import { filter, interval } from 'rxjs';
 
 import { AuthService } from './core/auth.service';
 import { LanguageService } from './core/language.service';
 import { Lang } from './core/models';
 import { ThemeService } from './core/theme.service';
-import { initial } from './core/ui';
+import { MESSAGES_ICON, initial } from './core/ui';
 import { UnreadService } from './core/unread.service';
 import { Logo } from './shared/logo';
 
@@ -20,7 +20,7 @@ interface NavItem {
   key: string; // translation key
   icon: string;
   fragment?: string; // e.g. 'coach' -> /dashboard#coach
-  badge?: boolean; // show the unread recommendations badge
+  badge?: 'recs' | 'chat'; // which unread counter to show as a badge
 }
 
 // Simple stroke icons (24x24), one path each
@@ -35,7 +35,10 @@ const ICONS = {
   profile: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6',
   clients: 'M9 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.8c2 .7 3.2 2.5 3.6 5.2',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  messages: MESSAGES_ICON,
 };
+
+const UNREAD_POLL_MS = 30_000; // chat badge in the menu; an open chat polls every 5 s by itself
 
 // The menu depends on the role (the routes are protected by guards as well)
 const USER_NAV: NavItem[] = [
@@ -44,12 +47,14 @@ const USER_NAV: NavItem[] = [
   { link: '/analytics', key: 'nav.analytics', icon: ICONS.analytics },
   { link: '/history', key: 'nav.history', icon: ICONS.history },
   { link: '/dishes', key: 'nav.dishes', icon: ICONS.dishes },
-  { link: '/recommendations', key: 'nav.recommendations', icon: ICONS.recs, badge: true },
+  { link: '/recommendations', key: 'nav.recommendations', icon: ICONS.recs, badge: 'recs' },
+  { link: '/messages', key: 'nav.messages', icon: ICONS.messages, badge: 'chat' },
   { link: '/dashboard', key: 'nav.coach', icon: ICONS.coach, fragment: 'coach' },
   { link: '/profile', key: 'nav.profile', icon: ICONS.profile },
 ];
 const NUTRITIONIST_NAV: NavItem[] = [
   { link: '/clients', key: 'nav.clients', icon: ICONS.clients },
+  { link: '/messages', key: 'nav.messages', icon: ICONS.messages, badge: 'chat' },
   { link: '/recommendations', key: 'nav.recommendations', icon: ICONS.recs },
   { link: '/dishes', key: 'nav.dishes', icon: ICONS.dishes },
   { link: '/search', key: 'nav.search', icon: ICONS.search },
@@ -87,10 +92,28 @@ export class App implements OnInit {
       .subscribe(() => {
         this.menuOpen.set(false); // close the phone menu after choosing a page
         this.userMenu.set(false);
-        // Badge only for regular users (nutritionists write the recommendations)
-        if (this.auth.isLoggedIn() && !this.auth.isNutritionist()) this.unread.refresh();
-        else this.unread.clear();
+        if (!this.auth.isLoggedIn()) {
+          this.unread.clear();
+          return;
+        }
+        this.unread.refreshMessages();
+        // Recommendations badge only for regular users (nutritionists write the recommendations)
+        if (this.auth.isNutritionist()) this.unread.count.set(0);
+        else this.unread.refresh();
       });
+    // A new chat message can arrive while the user stays on one page: check the badge now and then
+    interval(UNREAD_POLL_MS)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (this.auth.isLoggedIn() && !document.hidden) this.unread.refreshMessages();
+      });
+  }
+
+  /** Number on a menu item's badge (0 = no badge). */
+  badgeCount(item: NavItem): number {
+    if (item.badge === 'recs') return this.unread.count();
+    if (item.badge === 'chat') return this.unread.messages();
+    return 0;
   }
 
   ngOnInit(): void {

@@ -2,7 +2,7 @@
 python manage.py seed_demo
 
 Loads the dish catalog (load_dishes -> nutrition/data/dishes.json), then creates
-demo users, a goal, a week of meals and a recommendation. Safe to run more than once.
+demo users, a goal, a week of meals, a recommendation and a short chat. Safe to run more than once.
 """
 
 from datetime import timedelta
@@ -13,6 +13,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from accounts.models import User
+from chat.models import Message
 from nutrition.models import Dish, Meal, NutritionGoal, Recommendation
 
 # Demo user's meals: index 0 = today, 1 = yesterday, ... 6 = six days ago.
@@ -28,6 +29,16 @@ WEEK_PLAN = [
     [("greek_salad", "lunch"), ("lagman", "dinner"), ("steak", "dinner")],                        # ~1297
     [("blini", "breakfast"), ("plov", "lunch"), ("manty", "dinner"), ("baursak", "snack"),
      ("chocolate_cake", "snack")],                                                                # ~2180
+]
+# Chat demo <-> nutri: (sender, days ago, hour, minute, text). The last one stays unread for demo.
+CHAT = [
+    ("nutri", 1, 18, 10, "Hi! I looked at your meals this week. Great job logging every day."),
+    ("demo", 1, 18, 25, "Thanks! Dinners are the hardest for me. I often get hungry late in the evening."),
+    ("nutri", 1, 18, 40, "That's common. Try more protein at lunch, for example shashlik with a salad "
+                         "instead of pizza. It keeps you full longer."),
+    ("demo", 1, 19, 5, "Okay, I'll try that. Is plov okay for dinner?"),
+    ("nutri", 0, 9, 15, "Plov is fine, just keep the portion around 250 g and add a fresh salad. "
+                        "Tell me how this week goes!"),
 ]
 MEAL_TIMES = {"breakfast": (8, 30), "lunch": (13, 0), "snack": (16, 30), "dinner": (19, 0)}
 
@@ -92,6 +103,17 @@ class Command(BaseCommand):
             nutritionist=nutri, client=demo, title="Less sugar this week",
             defaults={"text": "Try to replace desserts with fruit and add more protein at breakfast."},
         )
+
+        # Chat: only if demo and nutri have never written to each other (safe to run more than once)
+        if not Message.objects.filter(sender__in=[demo, nutri], recipient__in=[demo, nutri]).exists():
+            today = timezone.localtime(now).replace(second=0, microsecond=0)
+            for i, (sender, days_ago, hour, minute, text) in enumerate(CHAT):
+                sent_at = min((today - timedelta(days=days_ago)).replace(hour=hour, minute=minute), now)
+                is_last = i == len(CHAT) - 1
+                Message.objects.create(
+                    sender=users[sender], recipient=nutri if sender == "demo" else demo, text=text,
+                    created_at=sent_at, read_at=None if is_last else sent_at,
+                )
 
         self.stdout.write(self.style.SUCCESS(
             "Demo data ready. Logins: admin/admin12345, nutri/nutri12345, editor/editor12345, demo/demo12345"

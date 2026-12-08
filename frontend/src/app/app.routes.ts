@@ -42,6 +42,8 @@ export const routes: Routes = [
       { path: 'dishes', loadComponent: () => import('./pages/dishes/dishes').then((m) => m.DishesPage) },
       { path: 'search', loadComponent: () => import('./pages/search/search').then((m) => m.SearchPage) },
       { path: 'profile', loadComponent: () => import('./pages/profile/profile').then((m) => m.ProfilePage) },
+      // Chat: users with their nutritionist, nutritionists with their clients (the API checks who)
+      { path: 'messages', loadComponent: () => import('./pages/messages/messages').then((m) => m.MessagesPage) },
       {
         path: 'recommendations',
         loadComponent: () => import('./pages/recommendations/recommendations').then((m) => m.RecommendationsPage),

@@ -43,3 +43,11 @@ export function periodStart(days: number): string {
   d.setDate(d.getDate() - (days - 1));
   return dayString(d);
 }
+
+/** Stroke icon (24x24) for "Messages": two speech bubbles. Used in the side menu and the profile list. */
+export const MESSAGES_ICON = 'M3 4h12v9H7l-4 3zM18 8h3v11l-3-2.5h-7V14';
+
+/** Same time format for chat bubbles and thread lists: "14:05" today, "07.12 14:05" earlier. */
+export function chatTimeFormat(iso: string): string {
+  return dayString(new Date(iso)) === localToday() ? 'HH:mm' : 'dd.MM HH:mm';
+}
