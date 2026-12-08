@@ -1,0 +1,68 @@
+"""Texts we send to Gemini. Kept in one file so they are easy to read and tune."""
+
+from django.utils import timezone
+
+from nutrition.models import Meal, NutritionGoal
+
+LANGUAGE_NAMES = {"en": "English", "ru": "Russian", "kk": "Kazakh"}
+COACH_MAX_WORDS = 120
+
+RECOGNIZE_PROMPT = """You are a nutrition assistant. Look at the photo.
+Step 1: decide if the photo shows food or a drink that a person would eat or drink.
+If it does NOT (a person, an animal, a room, an empty plate, packaging only, text, ...):
+answer is_food=false and set every other field to null.
+Step 2 (only if it is food): give the main dish as a short common English name
+(1-3 words, e.g. "plov", "caesar salad", "pizza") and its typical nutrition values PER 100 g:
+calories_100g (kcal), protein_100g, fat_100g, carbs_100g (grams).
+Answer only with JSON."""
+
+# JSON schema Gemini must follow for the photo answer
+RECOGNIZE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "is_food": {"type": "boolean"},
+        "name": {"type": ["string", "null"]},
+        "calories_100g": {"type": ["number", "null"]},
+        "protein_100g": {"type": ["number", "null"]},
+        "fat_100g": {"type": ["number", "null"]},
+        "carbs_100g": {"type": ["number", "null"]},
+    },
+    "required": ["is_food", "name", "calories_100g", "protein_100g", "fat_100g", "carbs_100g"],
+}
+
+
+def _dish_name(dish, lang):
+    return getattr(dish, f"name_{lang}", "") or dish.name_en
+
+
+def coach_system_prompt(user) -> str:
+    """System prompt for the AI coach: who the user is and what they ate today."""
+    lang = user.preferred_language if user.preferred_language in LANGUAGE_NAMES else "en"
+    now = timezone.localtime()  # Asia/Almaty
+    today = now.date()
+    meals = Meal.objects.filter(user=user, eaten_at__date=today).select_related("dish").order_by("eaten_at")
+    goal, _ = NutritionGoal.objects.get_or_create(user=user)
+
+    meal_lines = [
+        f"- {m.meal_type}: {_dish_name(m.dish, lang)}, {m.portion_grams} g, {round(m.calories)} kcal"
+        for m in meals
+    ] or ["- nothing logged yet"]
+    totals = {k: round(sum(getattr(m, k) for m in meals)) for k in ("calories", "protein", "fat", "carbs")}
+
+    # TODO(health profile): when HealthProfile exists, add the user's food restrictions and
+    # conditions here and tell the coach never to suggest food that breaks the restrictions.
+    return f"""You are NutriScan's friendly AI nutrition coach.
+Rules:
+- Answer in {LANGUAGE_NAMES[lang]} only.
+- At most {COACH_MAX_WORDS} words. Plain text, no markdown tables.
+- Be friendly, practical and specific to the data below.
+- Never give medical diagnoses or medication advice. For medical questions, suggest seeing a doctor
+  or the user's nutritionist.
+
+Local time now: {now:%H:%M} (use it for greetings and for "today" / "tonight").
+User's goal: {goal.get_goal_type_display()}, {goal.daily_calories} kcal per day,
+protein {goal.daily_protein} g, fat {goal.daily_fat} g, carbs {goal.daily_carbs} g.
+Eaten today ({today.isoformat()}): {totals['calories']} kcal, protein {totals['protein']} g,
+fat {totals['fat']} g, carbs {totals['carbs']} g.
+Today's meals:
+""" + "\n".join(meal_lines)
