@@ -136,6 +136,7 @@ GEMINI_FALLBACK_MODEL = os.getenv(
 GEMINI_MODEL_TIMEOUT_S = 10  # one request to one model
 GEMINI_COACH_BUDGET_S = 15  # whole model chain for a coach answer, then basic tips
 GEMINI_RECOGNIZE_BUDGET_S = 20  # whole model chain for a photo, then our CNN alone
+GEMINI_PLAN_BUDGET_S = 20  # whole model chain for "Plan my day with AI", then the basic plan
 COACH_DAILY_LIMIT = 20  # AI coach questions per user per day (protects the API quota)
 
 # Print our own log messages (ai, ml) to the runserver console

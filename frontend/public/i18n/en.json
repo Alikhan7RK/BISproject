@@ -16,7 +16,8 @@
     "home": "Home",
     "analytics": "Analytics",
     "coach": "AI Coach",
-    "messages": "Messages"
+    "messages": "Messages",
+    "mealPlan": "Meal plan"
   },
   "auth": {
     "loginTitle": "Log in to NutriScan",
@@ -69,7 +70,12 @@
     "todaysCalories": "Today's calories",
     "last7": "Last 7 days",
     "water": "Water",
-    "litres": "L"
+    "litres": "L",
+    "plannedToday": "Planned for today",
+    "plannedLine": "Dishes: {{n}} · {{kcal}} kcal",
+    "plannedLogged": "Logged: {{n}} of {{total}}",
+    "nothingPlanned": "Nothing planned for today yet.",
+    "openPlanner": "Open planner"
   },
   "nutrients": {
     "protein": "Protein",
@@ -461,5 +467,33 @@
     "noNutritionist": "You don't have a nutritionist yet. Choose one in your profile to start a chat.",
     "toProfile": "Go to profile",
     "noClients": "You have no clients yet."
+  },
+  "plan": {
+    "title": "Meal plan",
+    "subtitle": "Plan your week and log meals in one tap.",
+    "prevWeek": "Previous week",
+    "nextWeek": "Next week",
+    "thisWeek": "This week",
+    "today": "Today",
+    "loadError": "Could not load the plan.",
+    "aiButton": "Plan my day with AI",
+    "aiBusy": "Planning…",
+    "aiPast": "You can't plan a day that is over.",
+    "overGoal": "{{n}} kcal over your goal",
+    "leftGoal": "{{n}} kcal left to plan",
+    "plannedKcal": "Planned calories",
+    "logged": "Logged",
+    "grams": "Grams",
+    "changePortion": "Change portion",
+    "log": "Log this meal",
+    "addTo": "{{meal}}: add a dish",
+    "add": "Add a dish",
+    "loggedNotice": "The meal is in your log now.",
+    "saveError": "Could not save. Please try again.",
+    "logError": "Could not log this meal. Please try again.",
+    "aiDone": "Done! The AI filled your empty meals.",
+    "aiBasic": "AI is not available right now, so we made a simple plan from our dishes.",
+    "aiFull": "This day is already planned. Remove a dish to plan it again.",
+    "aiError": "Could not make a plan. Please try again."
   }
 }

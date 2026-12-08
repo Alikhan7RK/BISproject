@@ -8,6 +8,7 @@ from .views import (
     DishCategoryViewSet,
     DishViewSet,
     GlobalSearchView,
+    MealPlanViewSet,
     MealViewSet,
     MyGoalView,
     RecommendationViewSet,
@@ -17,6 +18,7 @@ router = DefaultRouter()
 router.register("categories", DishCategoryViewSet, basename="category")
 router.register("dishes", DishViewSet, basename="dish")
 router.register("meals", MealViewSet, basename="meal")
+router.register("plan", MealPlanViewSet, basename="plan")
 router.register("recommendations", RecommendationViewSet, basename="recommendation")
 
 urlpatterns = [

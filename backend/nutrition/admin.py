@@ -7,7 +7,7 @@ from django.utils.html import format_html
 
 from accounts.models import User
 
-from .models import Dish, DishCategory, Meal, NutritionGoal, Recommendation
+from .models import Dish, DishCategory, Meal, MealPlanEntry, NutritionGoal, Recommendation
 
 
 def thumb(image, height=40):
@@ -124,6 +124,37 @@ class MealAdmin(admin.ModelAdmin):
     def confidence(self, obj):
         # Empty = the user picked the dish manually
         return f"{obj.ai_confidence:.0%}" if obj.ai_confidence is not None else "manual"
+
+
+@admin.register(MealPlanEntry)
+class MealPlanEntryAdmin(admin.ModelAdmin):
+    list_display = ["thumbnail", "user", "date", "meal_type", "dish", "portion_grams", "kcal", "logged"]
+    list_display_links = ["thumbnail", "dish"]
+    list_filter = ["meal_type", "date", ("logged_meal", admin.EmptyFieldListFilter)]
+    search_fields = ["user__username", "dish__name_en", "note"]
+    date_hierarchy = "date"
+    autocomplete_fields = ["dish"]
+    raw_id_fields = ["logged_meal"]
+    list_select_related = ["user", "dish"]
+    list_per_page = 25
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        if is_nutritionist_staff(request):
+            qs = qs.filter(user__nutritionist=request.user)
+        return qs
+
+    @admin.display(description="Photo")
+    def thumbnail(self, obj):
+        return thumb(obj.dish.image)
+
+    @admin.display(description="kcal")
+    def kcal(self, obj):
+        return obj.calories
+
+    @admin.display(description="Logged", boolean=True)
+    def logged(self, obj):
+        return obj.is_logged
 
 
 @admin.register(NutritionGoal)

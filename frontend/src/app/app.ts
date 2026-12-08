@@ -28,6 +28,7 @@ const ICONS = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
   add: 'M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
   analytics: 'M4 20V10M10 20V4M16 20v-7M21 20H3',
+  plan: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h3M8 17h6',
   history: 'M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4',
   dishes: 'M3 12h18a9 9 0 0 1-18 0zM8 8c0-2 2-2 2-4M13 8c0-2 2-2 2-4',
   recs: 'M4 5h16v11H9l-5 4z',
@@ -44,6 +45,7 @@ const UNREAD_POLL_MS = 30_000; // chat badge in the menu; an open chat polls eve
 const USER_NAV: NavItem[] = [
   { link: '/dashboard', key: 'nav.home', icon: ICONS.home },
   { link: '/add-meal', key: 'nav.addMeal', icon: ICONS.add },
+  { link: '/meal-plan', key: 'nav.mealPlan', icon: ICONS.plan },
   { link: '/analytics', key: 'nav.analytics', icon: ICONS.analytics },
   { link: '/history', key: 'nav.history', icon: ICONS.history },
   { link: '/dishes', key: 'nav.dishes', icon: ICONS.dishes },

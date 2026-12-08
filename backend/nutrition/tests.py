@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import User
 from nutrition.management.commands.load_dishes import CATEGORIES, RESTRICTION_CODES, read_dishes
-from nutrition.models import Dish, DishCategory, Meal
+from nutrition.models import Dish, DishCategory, Meal, MealPlanEntry
 
 
 class ApiSmokeTests(TestCase):
@@ -191,6 +191,107 @@ class ApiSmokeTests(TestCase):
         self.assertEqual(labels("панкейк"), {"pancakes"})
         self.assertEqual(labels("блины"), {"blini"})
         self.assertEqual(labels("плов"), {"plov"})
+
+
+class MealPlanTests(TestCase):
+    """Weekly meal planner: /api/plan/ (Gemini is tested in ai/tests.py)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", verbosity=0)
+        cls.plov = Dish.objects.get(ml_label="plov")  # 200 kcal / 100 g, usual portion 300 g
+        cls.user = User.objects.create_user("planner", password="strongpass123")
+        cls.other = User.objects.create_user("other", password="strongpass123")
+
+    def setUp(self):
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+        self.today = timezone.localdate()
+
+    def add(self, day=None, **extra):
+        body = {"date": (day or self.today).isoformat(), "meal_type": "lunch", "dish": self.plov.id, **extra}
+        return self.client.post("/api/plan/", body, format="json")
+
+    def test_create_uses_default_portion_and_counts_kcal(self):
+        res = self.add()
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.data["portion_grams"], 300)
+        self.assertEqual(res.data["calories"], 600.0)
+        self.assertFalse(res.data["is_logged"])
+        self.assertEqual(res.data["dish_detail"]["ml_label"], "plov")
+
+    def test_list_returns_seven_days_from_start(self):
+        monday = self.today - timedelta(days=self.today.weekday())
+        for offset in (0, 6, 7, -1):  # Monday and Sunday are in the week, the days around it are not
+            MealPlanEntry.objects.create(user=self.user, date=monday + timedelta(days=offset), dish=self.plov)
+        res = self.client.get("/api/plan/", {"start": monday.isoformat()})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(res.data), 2)
+        self.assertEqual(len(self.client.get("/api/plan/").data), 2)  # default start = this Monday
+        self.assertEqual(self.client.get("/api/plan/", {"start": "12/08/2026"}).status_code, 400)
+
+    def test_only_own_entries(self):
+        theirs = MealPlanEntry.objects.create(user=self.other, date=self.today, dish=self.plov)
+        self.assertEqual(self.client.get("/api/plan/", {"start": self.today.isoformat()}).data, [])
+        self.assertEqual(self.client.patch(f"/api/plan/{theirs.id}/", {"portion_grams": 1}, format="json").status_code, 404)
+        self.assertEqual(self.client.delete(f"/api/plan/{theirs.id}/").status_code, 404)
+        self.assertEqual(self.client.post(f"/api/plan/{theirs.id}/log/").status_code, 404)
+        self.assertEqual(APIClient().get("/api/plan/").status_code, 401)
+
+    def test_patch_portion_and_delete(self):
+        entry_id = self.add().data["id"]
+        res = self.client.patch(f"/api/plan/{entry_id}/", {"portion_grams": 150}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.data["calories"], 300.0)
+        self.assertEqual(self.client.patch(f"/api/plan/{entry_id}/", {"portion_grams": 0}, format="json").status_code, 400)
+        self.assertEqual(self.client.delete(f"/api/plan/{entry_id}/").status_code, 204)
+        self.assertFalse(MealPlanEntry.objects.filter(id=entry_id).exists())
+
+    def test_log_creates_linked_meal_once(self):
+        entry_id = self.add(portion_grams=250, meal_type="dinner").data["id"]
+        res = self.client.post(f"/api/plan/{entry_id}/log/")
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertTrue(res.data["is_logged"])
+        meal = Meal.objects.get(id=res.data["logged_meal"])
+        self.assertEqual((meal.user, meal.dish, meal.portion_grams, meal.meal_type), (self.user, self.plov, 250, "dinner"))
+        self.assertEqual(timezone.localdate(meal.eaten_at), self.today)
+        # twice -> 400, and a logged entry can't be changed any more
+        self.assertEqual(self.client.post(f"/api/plan/{entry_id}/log/").status_code, 400)
+        self.assertEqual(self.client.patch(f"/api/plan/{entry_id}/", {"portion_grams": 100}, format="json").status_code, 400)
+        self.assertEqual(Meal.objects.filter(user=self.user).count(), 1)
+        # deleting the meal from History makes the entry "not logged" again
+        meal.delete()
+        self.assertFalse(MealPlanEntry.objects.get(id=entry_id).is_logged)
+
+    def test_log_past_and_future_days(self):
+        past = self.add(self.today - timedelta(days=2), meal_type="breakfast").data["id"]
+        meal = Meal.objects.get(id=self.client.post(f"/api/plan/{past}/log/").data["logged_meal"])
+        eaten = timezone.localtime(meal.eaten_at)
+        self.assertEqual((eaten.date(), eaten.hour), (self.today - timedelta(days=2), 8))  # usual breakfast time
+        future = self.add(self.today + timedelta(days=1)).data["id"]
+        self.assertEqual(self.client.post(f"/api/plan/{future}/log/").status_code, 400)
+
+    def test_summary_planned_kcal_per_day(self):
+        self.add()  # 600 kcal today
+        self.add(meal_type="snack", portion_grams=50)  # +100
+        start = self.today - timedelta(days=1)
+        res = self.client.get("/api/plan/summary/", {"start": start.isoformat()})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["goal"], 2000)
+        days = res.data["days"]
+        self.assertEqual(len(days), 7)
+        self.assertEqual(days[0]["calories"], 0)
+        self.assertEqual((days[1]["date"], days[1]["calories"], days[1]["entries"]), (self.today.isoformat(), 700.0, 2))
+
+    def test_seed_plans_today_and_tomorrow_for_demo(self):
+        call_command("seed_demo", verbosity=0)  # second run must not duplicate the plan
+        from nutrition.management.commands.seed_demo import PLAN_DAYS
+
+        demo = User.objects.get(username="demo")
+        self.assertEqual(MealPlanEntry.objects.filter(user=demo).count(), sum(len(d) for d in PLAN_DAYS))
+        today = MealPlanEntry.objects.filter(user=demo, date=self.today)
+        self.assertEqual({e.meal_type for e in today if e.is_logged}, {"breakfast", "lunch"})
+        self.assertTrue(MealPlanEntry.objects.filter(user=demo, date=self.today + timedelta(days=1)).exists())
 
 
 # The 101 Food-101 class names in torchvision's order (alphabetical). The v3 notebook only gets
