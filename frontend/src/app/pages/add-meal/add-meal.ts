@@ -8,7 +8,7 @@ import { Subject, Subscription, catchError, debounceTime, of, switchMap } from '
 import { ApiService } from '../../core/api.service';
 import { LanguageService } from '../../core/language.service';
 import { AiRecognition, Dish, MealType, Prediction } from '../../core/models';
-import { initial, tintClass } from '../../core/ui';
+import { initial, mealTypeForNow, tintClass } from '../../core/ui';
 import { NumPipe } from '../../shared/num.pipe';
 
 /**
@@ -167,19 +167,11 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
           </div>
         }
 
-        <!-- The model always answers with one of its classes, so a weak guess gets a warning instead of auto-select -->
-        @if (lowConfidence() && !hideSuggestions()) {
+        <!-- At most ONE warning: "our model and Gemini disagree" replaces "our model is not sure" -->
+        @if (warning(); as w) {
           <div class="warn-box rise" role="status">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></svg>
-            <span>{{ 'addMeal.lowConfidence' | translate }}</span>
-          </div>
-        }
-
-        <!-- Our model and Gemini named different dishes: the user decides -->
-        @if (geminiDisagrees() && !hideSuggestions()) {
-          <div class="warn-box rise" role="status">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></svg>
-            <span>{{ 'addMeal.notSure' | translate }}</span>
+            <span>{{ (w === 'disagree' ? 'addMeal.notSure' : 'addMeal.lowConfidence') | translate }}</span>
           </div>
         }
 
@@ -209,7 +201,7 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
             <!-- Gemini's dish: from our catalog (matched_dish) or only Gemini's own estimate per 100 g -->
             @if (geminiDisagrees() && gemini(); as g) {
               <button type="button" class="pred gem" [class.on]="!!g.matched_dish && selected()?.id === g.matched_dish.id"
-                      [attr.aria-pressed]="!!g.matched_dish && selected()?.id === g.matched_dish.id" (click)="pickGemini(g)">
+                      [attr.aria-pressed]="!!g.matched_dish && selected()?.id === g.matched_dish.id" [disabled]="addingDish()" (click)="pickGemini(g)">
                 <span class="row gem-row">
                   @if (g.matched_dish; as d) {
                     @if (d.image) { <img class="dish-initial" [src]="d.image" alt="" /> }
@@ -220,11 +212,12 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
                     </span>
                   }
                   <span class="grow gem-text">
-                    <strong>{{ 'addMeal.geminiLabel' | translate }}: {{ g.matched_dish ? lang.localName(g.matched_dish) : g.name }}</strong>
                     @if (g.matched_dish; as d) {
+                      <strong>{{ 'addMeal.geminiLabel' | translate }}: {{ lang.localName(d) }}</strong>
                       <span class="muted small">{{ d.calories | num }} {{ 'common.kcalPer100' | translate }}</span>
                     } @else {
-                      <span class="muted small">≈ {{ g.calories_100g | num }} {{ 'common.kcalPer100' | translate }} · {{ 'addMeal.geminiEstimate' | translate }}</span>
+                      <!-- Not in our catalog: a click saves Gemini's answer as a new dish, then selects it -->
+                      <strong>{{ (addingDish() ? 'addMeal.geminiAdding' : 'addMeal.geminiAdd') | translate: { name: geminiName(g), kcal: (g.calories_100g | num) } }}</strong>
                       <span class="pcf small">
                         <span><i style="background: var(--saffron)"></i>{{ 'addMeal.p' | translate }} {{ g.protein_100g | num }}</span>
                         <span><i style="background: var(--mint)"></i>{{ 'addMeal.c' | translate }} {{ g.carbs_100g | num }}</span>
@@ -389,7 +382,7 @@ export class AddMealPage implements OnInit, OnDestroy {
   selected = signal<Dish | null>(null);
   confidence: number | null = null;
   portion = 250;
-  mealType: MealType = 'lunch';
+  mealType: MealType = mealTypeForNow(); // breakfast in the morning, dinner in the evening...
   loading = signal(false);
   saving = signal(false);
   error = signal(''); // translation key of the error message ('' = no error)
@@ -447,6 +440,17 @@ export class AddMealPage implements OnInit, OnDestroy {
   /** Gemini answered something else (or our model has no answer) -> 4th card + "Not sure". */
   readonly geminiDisagrees = computed(() => !!this.gemini() && this.gemini()?.is_food !== false && !this.geminiAgrees());
 
+  /** The one warning box on the page: disagreement wins; "not sure" disappears when Gemini confirms. */
+  readonly warning = computed<'disagree' | 'lowConf' | null>(() => {
+    if (this.hideSuggestions()) return null;
+    if (this.geminiDisagrees()) return 'disagree';
+    if (this.lowConfidence() && !this.geminiAgrees()) return 'lowConf';
+    return null;
+  });
+
+  /** "Add Banana" is being saved as a new dish (the Gemini card is disabled meanwhile). */
+  addingDish = signal(false);
+
   constructor() {
     this.searches
       .pipe(
@@ -463,6 +467,9 @@ export class AddMealPage implements OnInit, OnDestroy {
 
   /** /add-meal?dish=12 (the arrow on a dish card): start with that dish already chosen. */
   ngOnInit(): void {
+    // /add-meal?type=dinner (the meal chips on the dashboard)
+    const type = this.route.snapshot.queryParamMap.get('type') as MealType | null;
+    if (type && this.mealTypes.includes(type)) this.mealType = type;
     const id = Number(this.route.snapshot.queryParamMap.get('dish'));
     if (id > 0) {
       this.api.dish(id).subscribe({ next: (d) => this.select(d, null), error: () => {} });
@@ -523,6 +530,7 @@ export class AddMealPage implements OnInit, OnDestroy {
         this.gemini.set(ok ? res : null);
         this.geminiState.set(ok ? 'done' : 'failed');
         if (ok && res.is_food === false) this.clearAutoChoice();
+        this.applyGeminiConfirmation();
       },
       error: () => this.geminiState.set('failed'),
     });
@@ -540,6 +548,7 @@ export class AddMealPage implements OnInit, OnDestroy {
           // below 30% it may be no food at all: wait for Gemini instead of opening the catalog
           if (!best || best.confidence >= NO_FOOD_CONFIDENCE) this.openManual(true);
         }
+        this.applyGeminiConfirmation(); // Gemini may have answered first
         this.loading.set(false);
       },
       error: (err) => {
@@ -562,6 +571,25 @@ export class AddMealPage implements OnInit, OnDestroy {
     if (!this.selected() && this.manualAuto) this.manualOpen.set(false);
   }
 
+  /**
+   * Gemini named the same dish as our top-1: trust it even below 60%. Pre-select the top-1
+   * (unless the user already picked a dish by hand) and close the catalog WE opened.
+   * Called when either answer arrives, because they come back in any order.
+   */
+  private applyGeminiConfirmation(): void {
+    if (!this.geminiAgrees()) return;
+    const top = this.predictions()[0];
+    this.lowConfidence.set(false);
+    const pickedByHand = !!this.selected() && this.confidence === null;
+    if (!pickedByHand && top?.dish) this.select(top.dish, top.confidence);
+    if (this.manualAuto) this.manualOpen.set(false);
+  }
+
+  /** Gemini's dish name in the selected language (Gemini sends EN + RU + KZ). */
+  geminiName(g: AiRecognition): string {
+    return this.lang.localName({ name_en: g.name, name_ru: g.name_ru ?? '', name_kk: g.name_kk ?? '' });
+  }
+
   /** confidence = the AI's confidence, or null when the user picked the dish manually. */
   select(dish: Dish | null, confidence: number | null): void {
     if (!dish) return;
@@ -572,15 +600,29 @@ export class AddMealPage implements OnInit, OnDestroy {
 
   /**
    * Click on Gemini's card: a dish from our catalog is selected like any suggestion (no confidence,
-   * Gemini gives none). A dish we don't have opens the manual search with Gemini's name typed in.
+   * Gemini gives none). A dish we don't have ("Banana") is first saved as a new dish with Gemini's
+   * values (POST ai/dishes/), then selected, so the normal confirm + save works.
    */
   pickGemini(g: AiRecognition): void {
     if (g.matched_dish) {
       this.select(g.matched_dish, null);
       return;
     }
-    this.query = g.name;
-    this.openManual();
+    if (this.addingDish()) return;
+    this.addingDish.set(true);
+    this.error.set('');
+    this.api.createAiDish(g).subscribe({
+      next: (dish) => {
+        // from now on Gemini's answer points to the new dish (card shows it as selected)
+        if (this.gemini() === g) this.gemini.set({ ...g, matched_dish: dish });
+        this.select(dish, null);
+        this.addingDish.set(false);
+      },
+      error: () => {
+        this.error.set('addMeal.geminiAddFailed');
+        this.addingDish.set(false);
+      },
+    });
   }
 
   /** Opens the manual search and shows the start of the catalog. */

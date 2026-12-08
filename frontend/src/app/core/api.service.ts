@@ -162,6 +162,19 @@ export class ApiService {
     return this.http.post<AiRecognition>(`${this.api}/ai/recognize/`, form).pipe(timeout(GEMINI_TIMEOUT_MS));
   }
 
+  /** Saves Gemini's answer as a dish ("Other" category; reused if the name exists) so it can be logged. */
+  createAiDish(g: AiRecognition) {
+    return this.http.post<Dish>(`${this.api}/ai/dishes/`, {
+      name: g.name,
+      name_ru: g.name_ru ?? '',
+      name_kk: g.name_kk ?? '',
+      calories_100g: g.calories_100g,
+      protein_100g: g.protein_100g,
+      fat_100g: g.fat_100g,
+      carbs_100g: g.carbs_100g,
+    });
+  }
+
   // AI food recognition
   recognize(photo: File) {
     const form = new FormData();

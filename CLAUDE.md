@@ -75,9 +75,11 @@ backend/
     notebooks/train_food_model.ipynb   Colab training notebook
     apps.py          loads the model in a background thread at runserver start (warm-up)
   ai/
-    gemini.py        the ONLY Gemini caller: timeout, retry on 503/429, fallback model, 503 on failure
+    gemini.py        the ONLY Gemini caller: timeout, retry on 503/429, fallback model, 503 on failure.
+                     Daily-quota 429 skips straight to the fallback (free tier = 20 requests/day/model)
     prompts.py       recognize prompt + JSON schema, coach system prompt (today's meals, goal, language)
-    views.py         POST /api/ai/recognize/ (is_food + values + matched_dish), POST /api/ai/coach/ (20/day)
+    views.py         POST /api/ai/recognize/ (is_food + EN/RU/KZ names + values + matched_dish),
+                     POST /api/ai/dishes/ (save a Gemini answer as a Dish in "Other"), POST /api/ai/coach/ (20/day)
 frontend/
   src/app/core/      models.ts (API types), api.service.ts (ALL HTTP calls), auth.*, language.service.ts
   src/app/pages/     one folder per page, single-file standalone components

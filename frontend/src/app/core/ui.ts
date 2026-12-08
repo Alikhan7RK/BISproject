@@ -1,5 +1,16 @@
 // Small display helpers shared by several pages (no state, no services).
 
+import type { MealType } from './models';
+
+/** The meal that fits the current time: morning breakfast, midday lunch, evening dinner, else snack. */
+export function mealTypeForNow(now = new Date()): MealType {
+  const h = now.getHours();
+  if (h >= 5 && h < 11) return 'breakfast';
+  if (h >= 11 && h < 16) return 'lunch';
+  if (h >= 17 && h < 22) return 'dinner';
+  return 'snack';
+}
+
 /** CSS class with a soft background tint for a dish tile; the same id always gets the same tint. */
 export function tintClass(id: number): string {
   return `tint-${(Math.abs(id) % 6) + 1}`;

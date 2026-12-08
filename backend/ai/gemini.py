@@ -4,7 +4,9 @@ The ONLY place in the project that talks to Google Gemini (google-genai SDK).
 Reliability rules (the demo must never hang or crash because of Gemini):
 - every request has a timeout (settings.GEMINI_TIMEOUT_S);
 - Gemini overloaded (503) or rate limit (429): wait 1 s, try the same model once more,
-  then try the fallback model (settings.GEMINI_FALLBACK_MODEL);
+  then the fallback models (settings.GEMINI_FALLBACK_MODEL, comma-separated) one by one, the same way;
+- daily quota used up (429 "per day", free tier = 20 requests a day per model): no retry,
+  straight to the next model, which has its own quota;
 - anything else (no key, bad request, timeout, empty answer) -> GeminiUnavailable,
   which the views turn into 503 {"detail": ...}. The frontend then shows a calm message.
 
@@ -71,30 +73,56 @@ def generate(contents, *, system, max_tokens, json_schema=None) -> str:
 
     client = _client()
     config = _config(system, max_tokens, json_schema)
-    primary, fallback = settings.GEMINI_MODEL, settings.GEMINI_FALLBACK_MODEL
-    # primary, primary again after 1 s, then the fallback model
-    attempts = [primary, primary] + ([fallback] if fallback and fallback != primary else [])
+    models = model_chain()
+    out_of_quota = []
 
-    for i, model in enumerate(attempts):
-        if i == 1:
-            time.sleep(RETRY_DELAY_S)
-        try:
-            response = client.models.generate_content(model=model, contents=contents, config=config)
-        except errors.APIError as exc:
-            if exc.code in RETRY_CODES:
-                logger.warning("Gemini %s busy (%s), attempt %d/%d", model, exc.code, i + 1, len(attempts))
+    for model in models:
+        # Each model: one try + one retry after 1 s. A used-up DAILY quota is not retried:
+        # it will not come back in 1 s, so we go straight to the next model (own quota).
+        for attempt in (1, 2):
+            if attempt == 2:
+                time.sleep(RETRY_DELAY_S)
+            try:
+                response = client.models.generate_content(model=model, contents=contents, config=config)
+            except errors.APIError as exc:
+                if exc.code not in RETRY_CODES:
+                    logger.error("Gemini %s error %s: %.300s", model, exc.code, exc.message)
+                    raise GeminiUnavailable("AI service error. Please try again later.") from exc
+                if _is_daily_quota(exc):
+                    logger.warning("Gemini %s: daily quota used up: %.300s", model, exc.message)
+                    out_of_quota.append(model)
+                    break
+                logger.warning("Gemini %s busy (%s), attempt %d: %.200s", model, exc.code, attempt, exc.message)
                 continue
-            logger.error("Gemini %s error %s: %s", model, exc.code, exc)
-            raise GeminiUnavailable("AI service error. Please try again later.") from exc
-        except Exception as exc:  # timeout, no internet, ...
-            logger.exception("Gemini %s request failed", model)
-            raise GeminiUnavailable("AI service is not reachable right now.") from exc
+            except Exception as exc:  # timeout, no internet, ...
+                logger.exception("Gemini %s request failed", model)
+                raise GeminiUnavailable("AI service is not reachable right now.") from exc
 
-        text = (response.text or "").strip()
-        if not text:
-            logger.error("Gemini %s returned an empty answer", model)
-            raise GeminiUnavailable("AI returned an empty answer. Please try again.")
-        logger.info("Gemini answered with %s", model)
-        return text
+            text = (response.text or "").strip()
+            if not text:
+                logger.error("Gemini %s returned an empty answer", model)
+                raise GeminiUnavailable("AI returned an empty answer. Please try again.")
+            logger.info("Gemini answered with %s", model)
+            return text
 
+    if len(out_of_quota) == len(models):
+        raise GeminiUnavailable("AI daily limit of the API key is used up. Please try again tomorrow.")
     raise GeminiUnavailable("AI service is busy right now. Please try again in a minute.")
+
+
+def model_chain() -> list[str]:
+    """GEMINI_MODEL, then every model of the comma-separated GEMINI_FALLBACK_MODEL, in order, no repeats."""
+    names = [settings.GEMINI_MODEL, *settings.GEMINI_FALLBACK_MODEL.split(",")]
+    chain = []
+    for name in (n.strip() for n in names):
+        if name and name not in chain:
+            chain.append(name)
+    return chain
+
+
+def _is_daily_quota(exc) -> bool:
+    """429 because the requests-PER-DAY quota is used up (free tier: 20 a day per model)."""
+    if exc.code != 429:
+        return False
+    text = f"{exc.message} {exc.details}".lower()
+    return "perday" in text or "per day" in text
