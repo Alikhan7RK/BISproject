@@ -120,7 +120,6 @@
     "suggestions": "AI suggestions",
     "less": "Less",
     "more": "More",
-    "phoneCamera": "Phone camera",
     "capture": "Capture",
     "switchCamera": "Switch camera",
     "cameraPreview": "Camera preview",
@@ -146,7 +145,6 @@
     "showAnyway": "Show suggestions anyway",
     "mode": "How to add",
     "modes": {
-      "photo": "Photo",
       "camera": "Camera",
       "barcode": "Barcode"
     }

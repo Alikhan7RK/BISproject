@@ -33,7 +33,10 @@ const MIN_CONFIDENCE = 0.6;
  */
 const NO_FOOD_CONFIDENCE = 0.3;
 
-/** Frame modes: Photo = upload, Camera = live photo capture, Barcode = live barcode scan. */
+/**
+ * Frame modes. Two tabs: Camera and Barcode. 'photo' has no tab of its own: it is the Camera tab showing
+ * an uploaded/captured photo or the upload placeholder (camera off, denied or unavailable).
+ */
 type Mode = 'photo' | 'camera' | 'barcode';
 
 /** Camera sizes asked for, best first (a barcode needs pixels). "ideal" = the browser may give less. */
@@ -69,10 +72,10 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
     <div class="add-grid">
       <!-- 1. Photo: dark green scanner frame with saffron corners -->
       <section class="add-col rise" [attr.aria-label]="'addMeal.photo' | translate">
-        <!-- ONE frame, three modes. Switching mode always stops the camera: one stream at a time -->
+        <!-- ONE frame, two tabs. Switching mode always stops the camera: one stream at a time -->
         <div class="segmented" role="group" [attr.aria-label]="'addMeal.mode' | translate">
           @for (m of modes; track m) {
-            <button type="button" [class.active]="mode() === m" [attr.aria-pressed]="mode() === m" (click)="setMode(m)">{{ 'addMeal.modes.' + m | translate }}</button>
+            <button type="button" [class.active]="tabActive(m)" [attr.aria-pressed]="tabActive(m)" (click)="setMode(m)">{{ 'addMeal.modes.' + m | translate }}</button>
           }
         </div>
         <div class="scanner">
@@ -115,8 +118,12 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
           } @else if (previewUrl()) {
             <img [src]="previewUrl()" alt="" class="preview" />
           } @else {
-            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 8" /></svg>
-            <span class="scanner-hint">{{ 'addMeal.photo' | translate }}</span>
+            <!-- No camera (denied / unavailable / Cancel): the whole frame opens the file picker -->
+            <label class="scanner-upload">
+              <input class="file-input" type="file" accept="image/*" (change)="onFile($event)" />
+              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 8" /></svg>
+              <span class="scanner-hint">{{ 'addMeal.photo' | translate }}</span>
+            </label>
           }
           <!-- the scan line exists only while the AI is working, and stays inside the frame (overflow: hidden) -->
           @if (loading()) {
@@ -175,11 +182,6 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
             <input class="file-input" type="file" accept="image/*" (change)="onFile($event)" />
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 8" /></svg>
             {{ (previewUrl() ? 'addMeal.changePhoto' : 'addMeal.choosePhoto') | translate }}
-          </label>
-          <!-- Phones only: the native camera app via capture="environment" (hidden on desktop by CSS) -->
-          <label class="btn secondary file-btn phone-only">
-            <input class="file-input" type="file" accept="image/*" capture="environment" (change)="onFile($event)" />
-            {{ 'addMeal.phoneCamera' | translate }}
           </label>
         </div>
         @if (previewUrl() && !cameraOn()) {
@@ -409,8 +411,7 @@ const SEARCH_DELAY_MS = 250; // manual search: wait until the user stops typing
     .shutter { width: 68px; height: 68px; flex: none; border-radius: 50%; border: 4px solid var(--hero-text); background: transparent; padding: 4px; cursor: pointer; }
     .shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--saffron); }
     .shutter:disabled { opacity: 0.5; cursor: default; }
-    .phone-only { display: none; }
-    @media (hover: none) and (pointer: coarse) { .phone-only { display: inline-flex; } }
+    .scanner-upload { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
     .file-btn { flex: 1 1 150px; margin: 0; color: var(--text); font-size: 14px; }
     /* Directly in the (vertical) column the 150px basis became the HEIGHT: a huge pill in Barcode mode */
     .add-col > .file-btn { flex: none; }
@@ -454,8 +455,8 @@ export class AddMealPage implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
 
   readonly mealTypes: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
-  readonly modes: Mode[] = ['photo', 'camera', 'barcode'];
-  mode = signal<Mode>('photo');
+  readonly modes: Mode[] = ['camera', 'barcode']; // the tabs; Camera is the default
+  mode = signal<Mode>('camera');
   protected readonly initial = initial;
   protected readonly tint = tintClass;
 
@@ -556,7 +557,15 @@ export class AddMealPage implements OnInit, OnDestroy {
     const id = Number(this.route.snapshot.queryParamMap.get('dish'));
     if (id > 0) {
       this.api.dish(id).subscribe({ next: (d) => this.select(d, null), error: () => {} });
+    } else {
+      // Camera tab is the default: try the live camera. Denied/unavailable -> the upload placeholder
+      this.startCamera();
     }
+  }
+
+  /** The Camera tab also stays lit while it shows a photo or the upload placeholder ('photo'). */
+  tabActive(m: Mode): boolean {
+    return this.mode() === m || (m === 'camera' && this.mode() === 'photo');
   }
 
   // Camera (getUserMedia) state
